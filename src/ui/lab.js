@@ -79,7 +79,7 @@ export function createLabUI(controller) {
   const powerOffBtn = byId('power-off-btn')
   const showReportBtn = byId('show-report-btn')
 
-  // Süre sayacı ve kart görünürlük durumları
+  // Süre sayacı, önbellek ve kart görünürlük durumları
   let exploreSeconds = 0
   let assemblySeconds = 0
   let lastFeedbackRef = null
@@ -87,6 +87,9 @@ export function createLabUI(controller) {
   let lastPostRef = null
   let postDismissed = false
   let lastSelectedId = null
+  let resetNotice = false
+  let lastCoreKey = ''
+  let lastAnyCardOpen = false
 
   function activeSeconds(mode) {
     return mode === 'explore' ? exploreSeconds : assemblySeconds
@@ -94,8 +97,16 @@ export function createLabUI(controller) {
 
   function updateClockDisplay(mode = controller.state.mode) {
     const formatted = formatDuration(activeSeconds(mode))
-    metricTime.textContent = formatted
-    if (!postCard.hidden) postElapsedTime.textContent = formatted
+    if (metricTime.textContent !== formatted) metricTime.textContent = formatted
+    if (!postCard.hidden && postElapsedTime.textContent !== formatted) {
+      postElapsedTime.textContent = formatted
+    }
+  }
+
+  function restoreFocus(fallbackEl) {
+    if (fallbackEl && !fallbackEl.hidden && !fallbackEl.disabled) {
+      fallbackEl.focus()
+    }
   }
 
   // Kamera açı butonlarını oluştur (Genel, Anakart, PSU, Ekran Kartı, Arka Panel)
@@ -154,6 +165,7 @@ export function createLabUI(controller) {
     card.addEventListener('click', () => {
       const current = controller.state
       if (current.installing) return
+      resetNotice = false
       const isInstalled = current.installed.includes(id)
       if (current.mode === 'explore' || isInstalled) {
         controller.selectPart(current.selectedId === id ? null : id)
@@ -175,15 +187,20 @@ export function createLabUI(controller) {
     btn.addEventListener('click', () => {
       const targetMode = btn.dataset.mode
       if (controller.state.mode === targetMode) return
+      resetNotice = false
+      lastCoreKey = ''
       controller.setMode(targetMode)
     })
   }
 
-  // Sıfırlama
+  // Yeniden Başlat (Sıfırlama)
   resetBtn.addEventListener('click', () => {
+    if (controller.state.installing) return
     assemblySeconds = 0
     warningDismissed = true
     postDismissed = false
+    resetNotice = true
+    lastCoreKey = ''
     controller.reset()
     updateClockDisplay()
   })
@@ -195,7 +212,11 @@ export function createLabUI(controller) {
   })
 
   // Parça kartı ve raf aksiyonları
-  partClose.addEventListener('click', () => controller.selectPart(null))
+  partClose.addEventListener('click', () => {
+    const prevId = controller.state.selectedId
+    controller.selectPart(null)
+    restoreFocus(shelfCards.get(prevId)?.card)
+  })
   partRearBtn.addEventListener('click', () => controller.setCamera('rear'))
   partInstallBtn.addEventListener('click', () => controller.install())
   shelfInstallBtn.addEventListener('click', () => controller.install())
@@ -203,43 +224,78 @@ export function createLabUI(controller) {
   // Uyarı kartı kapatma
   warningClose.addEventListener('click', () => {
     warningDismissed = true
+    lastCoreKey = ''
     render(controller.state)
+    restoreFocus(shelfCards.get('motherboard')?.card)
   })
 
   // Güç / POST Testi aksiyonları
   postBtn.addEventListener('click', () => {
+    resetNotice = false
     postDismissed = false
+    lastCoreKey = ''
     controller.runPost()
   })
 
   powerOffBtn.addEventListener('click', () => {
     postDismissed = false
+    lastCoreKey = ''
     controller.powerOff()
   })
 
   showReportBtn.addEventListener('click', () => {
     postDismissed = false
+    lastCoreKey = ''
     render(controller.state)
   })
 
-  postClose.addEventListener('click', () => {
+  function closePostOverlay() {
     if (controller.state.post?.ok) {
       postDismissed = true
+      lastCoreKey = ''
       render(controller.state)
+      restoreFocus(showReportBtn)
     } else {
       controller.powerOff()
+      restoreFocus(postBtn)
     }
-  })
+  }
+
+  postClose.addEventListener('click', closePostOverlay)
 
   postDismissBtn.addEventListener('click', () => {
     postDismissed = true
+    lastCoreKey = ''
     render(controller.state)
+    restoreFocus(powerOffBtn)
   })
 
   postActionBtn.addEventListener('click', () => {
     postDismissed = false
+    lastCoreKey = ''
     controller.powerOff()
+    restoreFocus(postBtn)
   })
+
+  // Escape ile açık bilgi/uyarı/POST kartını klavyeden kapatma
+  function onKeyDown(event) {
+    if (event.key !== 'Escape') return
+    if (!postCard.hidden) {
+      event.preventDefault()
+      closePostOverlay()
+    } else if (!warningCard.hidden) {
+      event.preventDefault()
+      warningDismissed = true
+      lastCoreKey = ''
+      render(controller.state)
+    } else if (!partCard.hidden) {
+      event.preventDefault()
+      const prevId = controller.state.selectedId
+      controller.selectPart(null)
+      restoreFocus(shelfCards.get(prevId)?.card)
+    }
+  }
+  window.addEventListener('keydown', onKeyDown)
 
   function renderPartCard(state) {
     const { selectedId, selectedPart, installed, mode, installing } = state
@@ -249,6 +305,7 @@ export function createLabUI(controller) {
     }
     const isInstalled = installed.includes(selectedId)
     const busy = Boolean(installing)
+    const hasRearPorts = selectedPart.arkaBaglantilar.length > 0
 
     partStatusBadge.textContent = isInstalled ? 'Takılı' : 'Montaja Hazır'
     partStatusBadge.dataset.tone = isInstalled ? 'accent' : 'support'
@@ -260,20 +317,18 @@ export function createLabUI(controller) {
 
     // Arka bağlantı portları (I/O)
     partPorts.replaceChildren()
-    if (selectedPart.arkaBaglantilar.length > 0) {
+    if (hasRearPorts) {
       for (const portName of selectedPart.arkaBaglantilar) {
         const chip = document.createElement('span')
         chip.className = 'port-chip'
         chip.textContent = portName
         partPorts.append(chip)
       }
-      partRearBtn.hidden = !isInstalled
     } else {
       const empty = document.createElement('span')
       empty.className = 'port-empty'
       empty.textContent = 'Doğrudan arka panel portu yok (kasa içi bağlantı).'
       partPorts.append(empty)
-      partRearBtn.hidden = true
     }
 
     // Bağımlılık bilgisi
@@ -290,11 +345,16 @@ export function createLabUI(controller) {
       : selectedPart.montajIpucu
 
     const canMountNow = mode !== 'explore' && !isInstalled
-    partCardCta.hidden = !canMountNow
+    const showRearShortcut = hasRearPorts && isInstalled
+    partInstallBtn.hidden = !canMountNow
     partInstallBtn.disabled = busy
     partInstallBtn.textContent = mode === 'guided'
       ? 'Kasa İçine Tak'
       : 'Seçili Bileşeni Tak'
+
+    partRearBtn.hidden = !showRearShortcut
+    partRearBtn.disabled = busy
+    partCardCta.hidden = !(canMountNow || showRearShortcut)
   }
 
   function renderWarningCard(state, showWarning) {
@@ -394,25 +454,29 @@ export function createLabUI(controller) {
     }
     stageCue.hidden = false
     const { installing, hoveredPart, feedback, post, mode, exploded, installed } = state
+    let nextText = ''
     if (installing) {
-      stageCue.textContent = parts[installing].ad + ' yuvaya yerleştiriliyor…'
+      nextText = parts[installing].ad + ' yuvaya yerleştiriliyor…'
     } else if (hoveredPart) {
-      stageCue.textContent = hoveredPart.ad + ' · İncelemek için dokun'
+      nextText = hoveredPart.ad + ' · İncelemek için dokun'
     } else if (feedback?.ok && feedback.message && !post) {
-      stageCue.textContent = feedback.message
+      nextText = feedback.message
+    } else if (resetNotice && mode !== 'explore' && installed.length === 0) {
+      nextText = 'Montaj sıfırlandı · Bileşen Rafı’ndan yeni kuruluma başlayabilirsin.'
     } else if (mode === 'explore') {
-      stageCue.textContent = exploded
+      nextText = exploded
         ? 'Patlatılmış görünüm aktif · Bir bileşene dokunarak görevini ve arka portlarını incele.'
         : 'Kasa üzerindeki veya Bileşen Rafı’ndaki bir parçaya dokunarak teknik detaylarını aç.'
     } else if (installed.length === totalParts) {
-      stageCue.textContent = 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
+      nextText = 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
     } else if (mode === 'guided') {
-      stageCue.textContent =
+      nextText =
         'Bileşen Rafı’ndan bir parça seç; kasa içinde parlayan hedef yuvaya dokunarak monte et.'
     } else {
-      stageCue.textContent =
+      nextText =
         'Serbest montaj aktif · İpucu olmadan bileşenleri doğru sırayla takıp POST testini çalıştır.'
     }
+    if (stageCue.textContent !== nextText) stageCue.textContent = nextText
   }
 
   function render(state) {
@@ -420,24 +484,40 @@ export function createLabUI(controller) {
       mode, phase, installed, installing, selectedId,
       camera, doorOpen, exploded, feedback, post,
     } = state
-    const busy = Boolean(installing)
-    const installedCount = installed.length
-    const progressRatio = installedCount / totalParts
-    const progressPercent = Math.round(progressRatio * 100)
 
-    if (post !== lastPostRef) {
+    if (installed.length > 0 || selectedId || post || installing) {
+      resetNotice = false
+    }
+    const postChanged = post !== lastPostRef
+    const feedbackChanged = feedback !== lastFeedbackRef
+    if (postChanged) {
       lastPostRef = post
       postDismissed = false
     }
-    if (feedback !== lastFeedbackRef) {
+    if (feedbackChanged) {
       lastFeedbackRef = feedback
       warningDismissed = false
     }
     if (selectedId && selectedId !== lastSelectedId && postDismissed === false && post?.ok) {
-      // Sistem çalışırken kullanıcı 3D sahneden parça seçerse parça bilgi kartını öne getir
       postDismissed = true
     }
     lastSelectedId = selectedId
+
+    // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
+    const coreKey = [
+      mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
+      camera ?? '', doorOpen, exploded, postDismissed, warningDismissed, resetNotice,
+    ].join('|')
+    if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {
+      renderStageCue(state, lastAnyCardOpen)
+      return
+    }
+    lastCoreKey = coreKey
+
+    const busy = Boolean(installing)
+    const installedCount = installed.length
+    const progressRatio = installedCount / totalParts
+    const progressPercent = Math.round(progressRatio * 100)
 
     // Üst çubuk rozeti
     if (busy) {
@@ -472,7 +552,7 @@ export function createLabUI(controller) {
     updateClockDisplay(mode)
 
     resetBtn.hidden = mode === 'explore'
-    resetBtn.disabled = busy || (installedCount === 0 && !post)
+    resetBtn.disabled = busy
 
     // Kamera düğmeleri
     for (const [id, btn] of cameraButtons) {
@@ -567,7 +647,8 @@ export function createLabUI(controller) {
       partCard.hidden = true
     }
 
-    renderStageCue(state, showPost || showWarning || showPart)
+    lastAnyCardOpen = showPost || showWarning || showPart
+    renderStageCue(state, lastAnyCardOpen)
   }
 
   // Saniyelik süre sayacı (POST Başarılı durumunda montaj süresini dondurur)
@@ -588,6 +669,7 @@ export function createLabUI(controller) {
   return {
     destroy() {
       window.clearInterval(timerId)
+      window.removeEventListener('keydown', onKeyDown)
       unsubscribe()
     },
   }

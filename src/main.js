@@ -44,9 +44,11 @@ export let controller
 try {
   controller = start()
 } catch (error) {
-  const statusText = document.querySelector('#status .status-text') ?? document.querySelector('#status')
+  const statusBox = document.querySelector('#status')
+  const statusText = document.querySelector('#status .status-text') ?? statusBox
+  if (statusBox) statusBox.dataset.error = 'true'
   if (statusText) {
-    statusText.textContent = '3D sahne başlatılamadı. WebGL 2 desteğini kontrol edin.'
+    statusText.textContent = '3D sahne başlatılamadı. Tarayıcınızda WebGL 2 desteğini kontrol edin.'
   }
   console.error(error)
 }

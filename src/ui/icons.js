@@ -62,5 +62,5 @@ export const partSpecs = {
   ram2: 'DDR5 · Yuva 2',
   ssd: 'M.2 2280 · NVMe',
   gpu: 'PCIe x16',
-  power: '24-Pin ATX + 8-Pin CPU',
+  power: '24 Pinli ATX + 8 Pinli CPU',
 }

@@ -40,12 +40,12 @@
       <div class="telemetry" aria-label="Montaj ilerleme göstergeleri">
         <div class="metric">
           <span class="metric-label">Adım</span>
-          <strong id="metric-step" class="metric-value">9 / 9</strong>
+          <strong id="metric-step" class="metric-value metric-step-val">9 / 9</strong>
         </div>
         <div class="metric metric-progress">
           <div class="metric-row">
             <span class="metric-label">İlerleme</span>
-            <strong id="metric-progress" class="metric-value">%100</strong>
+            <strong id="metric-progress" class="metric-value metric-pct-val">%100</strong>
           </div>
           <span class="progress-track" aria-hidden="true">
             <span id="progress-fill" class="progress-fill"></span>
@@ -53,9 +53,21 @@
         </div>
         <div class="metric">
           <span class="metric-label">Süre</span>
-          <strong id="metric-time" class="metric-value">00:00</strong>
+          <strong id="metric-time" class="metric-value metric-time-val">00:00</strong>
         </div>
-        <button type="button" id="reset-btn" class="reset-btn" hidden>Sıfırla</button>
+        <button
+          type="button"
+          id="reset-btn"
+          class="reset-btn"
+          aria-label="Montajı sıfırla ve yeniden başlat"
+          hidden
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Yeniden Başlat</span>
+        </button>
       </div>
     </header>
 
@@ -70,135 +82,133 @@
         </div>
         <p class="status-text">3D donanım sahnesi hazırlanıyor…</p>
       </div>
-
-      <div class="stage-overlays">
-        <div id="stage-cue" class="stage-cue liquid-glass" aria-live="polite"></div>
-
-        <section
-          id="warning-card"
-          class="glass-card warning-card liquid-glass"
-          role="alert"
-          aria-live="assertive"
-          hidden
-        >
-          <div class="card-head">
-            <span class="status-pill" data-tone="support">Montaj Uyarısı</span>
-            <button type="button" id="warning-close" class="icon-close" aria-label="Uyarıyı kapat">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-          <h2 id="warning-title" class="card-title">Ön koşul bileşen eksik</h2>
-          <p id="warning-body" class="card-text"></p>
-          <div id="warning-actions" class="card-actions" hidden></div>
-        </section>
-
-        <article
-          id="part-card"
-          class="glass-card part-card liquid-glass"
-          aria-live="polite"
-          hidden
-        >
-          <div class="card-head">
-            <div class="card-badges">
-              <span id="part-status-badge" class="status-pill" data-tone="accent">Takılı</span>
-              <span id="part-code-badge" class="code-pill">ATX</span>
-            </div>
-            <button type="button" id="part-close" class="icon-close" aria-label="Parça bilgi kartını kapat">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="part-title-row">
-            <span id="part-card-icon" class="part-card-icon" aria-hidden="true"></span>
-            <div>
-              <h2 id="part-title" class="card-title"></h2>
-              <p id="part-socket" class="part-socket"></p>
-            </div>
-          </div>
-
-          <p id="part-duty" class="card-text"></p>
-
-          <div class="info-block">
-            <div class="info-block-head">
-              <span class="info-label">Arka Panel Portları (I/O)</span>
-              <button type="button" id="part-rear-btn" class="inline-link-btn" hidden>
-                Arka Panelde Gör
-              </button>
-            </div>
-            <div id="part-ports" class="port-list"></div>
-          </div>
-
-          <div id="part-deps-block" class="info-block">
-            <span class="info-label">Montaj Ön Koşulu</span>
-            <p id="part-deps" class="info-copy"></p>
-          </div>
-
-          <div id="part-tip-block" class="info-block tip-block">
-            <span class="info-label">Montaj İpucu</span>
-            <p id="part-tip" class="info-copy"></p>
-          </div>
-
-          <div id="part-card-cta" class="card-actions" hidden>
-            <button type="button" id="part-install-btn" class="primary-btn">
-              Kasa İçine Tak
-            </button>
-          </div>
-        </article>
-
-        <section
-          id="post-card"
-          class="glass-card post-card liquid-glass"
-          role="region"
-          aria-label="POST tanı raporu"
-          aria-live="polite"
-          hidden
-        >
-          <div class="card-head">
-            <span id="post-badge" class="status-pill" data-tone="accent">POST Başarılı</span>
-            <button type="button" id="post-close" class="icon-close" aria-label="POST raporunu gizle">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-
-          <h2 id="post-title" class="card-title">POST Başarılı</h2>
-          <p id="post-summary" class="card-text"></p>
-
-          <div class="post-metrics">
-            <div class="post-stat">
-              <span>Takılı Bileşen</span>
-              <strong id="post-installed-count">9 / 9</strong>
-            </div>
-            <div class="post-stat">
-              <span>Geçen Süre</span>
-              <strong id="post-elapsed-time">00:00</strong>
-            </div>
-          </div>
-
-          <div id="post-errors-group" class="diag-group" hidden>
-            <span class="info-label diag-label-fault">Engelleyici Arızalar</span>
-            <ul id="post-errors" class="diag-list" data-tone="support"></ul>
-          </div>
-
-          <div id="post-warnings-group" class="diag-group" hidden>
-            <span class="info-label diag-label-warn">Donanım Uyarıları</span>
-            <ul id="post-warnings" class="diag-list" data-tone="neutral"></ul>
-          </div>
-
-          <div class="card-actions">
-            <button type="button" id="post-action-btn" class="primary-btn">Gücü Kapat</button>
-            <button type="button" id="post-dismiss-btn" class="secondary-btn" hidden>
-              Sistemi Çalışır Bırak
-            </button>
-          </div>
-        </section>
-      </div>
     </main>
+
+    <div id="stage-overlays" class="stage-overlays">
+      <div id="stage-cue" class="stage-cue liquid-glass" aria-live="polite" hidden></div>
+
+      <section
+        id="warning-card"
+        class="glass-card warning-card liquid-glass"
+        role="alert"
+        aria-live="assertive"
+        hidden
+      >
+        <div class="card-head">
+          <span class="status-pill" data-tone="support">Montaj Uyarısı</span>
+          <button type="button" id="warning-close" class="icon-close" aria-label="Uyarıyı kapat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="warning-title" class="card-title">Ön koşul bileşen eksik</h2>
+        <p id="warning-body" class="card-text"></p>
+        <div id="warning-actions" class="card-actions" hidden></div>
+      </section>
+
+      <article
+        id="part-card"
+        class="glass-card part-card liquid-glass"
+        aria-live="polite"
+        hidden
+      >
+        <div class="card-head">
+          <div class="card-badges">
+            <span id="part-status-badge" class="status-pill" data-tone="accent">Takılı</span>
+            <span id="part-code-badge" class="code-pill">ATX</span>
+          </div>
+          <button type="button" id="part-close" class="icon-close" aria-label="Parça bilgi kartını kapat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="part-title-row">
+          <span id="part-card-icon" class="part-card-icon" aria-hidden="true"></span>
+          <div class="part-title-copy">
+            <h2 id="part-title" class="card-title"></h2>
+            <p id="part-socket" class="part-socket"></p>
+          </div>
+        </div>
+
+        <p id="part-duty" class="card-text"></p>
+
+        <div class="info-block">
+          <span class="info-label">Arka Panel Portları (I/O)</span>
+          <div id="part-ports" class="port-list"></div>
+        </div>
+
+        <div id="part-deps-block" class="info-block">
+          <span class="info-label">Montaj Ön Koşulu</span>
+          <p id="part-deps" class="info-copy"></p>
+        </div>
+
+        <div id="part-tip-block" class="info-block tip-block">
+          <span class="info-label">Montaj İpucu</span>
+          <p id="part-tip" class="info-copy"></p>
+        </div>
+
+        <div id="part-card-cta" class="card-actions" hidden>
+          <button type="button" id="part-install-btn" class="primary-btn" hidden>
+            Kasa İçine Tak
+          </button>
+          <button type="button" id="part-rear-btn" class="secondary-btn" hidden>
+            Arka Panelde Gör
+          </button>
+        </div>
+      </article>
+
+      <section
+        id="post-card"
+        class="glass-card post-card liquid-glass"
+        role="region"
+        aria-label="POST tanı raporu"
+        aria-live="polite"
+        hidden
+      >
+        <div class="card-head">
+          <span id="post-badge" class="status-pill" data-tone="accent">Tanı Raporu</span>
+          <button type="button" id="post-close" class="icon-close" aria-label="POST raporunu gizle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <h2 id="post-title" class="card-title">POST Başarılı</h2>
+        <p id="post-summary" class="card-text"></p>
+
+        <div class="post-metrics">
+          <div class="post-stat">
+            <span>Takılı Bileşen</span>
+            <strong id="post-installed-count">9 / 9</strong>
+          </div>
+          <div class="post-stat">
+            <span>Geçen Süre</span>
+            <strong id="post-elapsed-time">00:00</strong>
+          </div>
+        </div>
+
+        <div id="post-errors-group" class="diag-group" hidden>
+          <span class="info-label diag-label-fault">Engelleyici Arızalar</span>
+          <ul id="post-errors" class="diag-list" data-tone="support"></ul>
+        </div>
+
+        <div id="post-warnings-group" class="diag-group" hidden>
+          <span class="info-label diag-label-warn">Donanım Uyarıları</span>
+          <ul id="post-warnings" class="diag-list" data-tone="neutral"></ul>
+        </div>
+
+        <div class="card-actions">
+          <button type="button" id="post-action-btn" class="primary-btn">Gücü Kapat</button>
+          <button type="button" id="post-dismiss-btn" class="secondary-btn" hidden>
+            Sistemi Çalışır Bırak
+          </button>
+        </div>
+      </section>
+    </div>
 
     <section class="camera-dock" aria-label="Kamera açıları ve görünüm anahtarları">
       <div class="dock-group">
@@ -215,7 +225,7 @@
           aria-checked="false"
         >
           <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
-          <span id="door-label" class="switch-text">Yan Cam</span>
+          <span id="door-label" class="switch-text">Yan Cam · Kapalı</span>
         </button>
 
         <button
