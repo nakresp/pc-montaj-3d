@@ -1,0 +1,594 @@
+import { parts } from '../data/parts.js'
+import { views } from '../data/views.js'
+import { partIcons, partSpecs } from './icons.js'
+
+function formatDuration(totalSeconds) {
+  const mins = Math.floor(totalSeconds / 60)
+  const secs = totalSeconds % 60
+  return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0')
+}
+
+export function createLabUI(controller) {
+  const byId = id => document.getElementById(id)
+  const partEntries = Object.entries(parts)
+  const totalParts = partEntries.length
+
+  // Üst çubuk öğeleri
+  const phaseBadge = byId('phase-badge')
+  const modeButtons = [...document.querySelectorAll('.mode-btn[data-mode]')]
+  const metricStep = byId('metric-step')
+  const metricProgress = byId('metric-progress')
+  const progressFill = byId('progress-fill')
+  const metricTime = byId('metric-time')
+  const resetBtn = byId('reset-btn')
+
+  // Sahne üzeri Liquid Glass kartlar
+  const statusSkeleton = byId('status')
+  const stageCue = byId('stage-cue')
+
+  const warningCard = byId('warning-card')
+  const warningTitle = byId('warning-title')
+  const warningBody = byId('warning-body')
+  const warningActions = byId('warning-actions')
+  const warningClose = byId('warning-close')
+
+  const partCard = byId('part-card')
+  const partStatusBadge = byId('part-status-badge')
+  const partCodeBadge = byId('part-code-badge')
+  const partCardIcon = byId('part-card-icon')
+  const partTitle = byId('part-title')
+  const partSocket = byId('part-socket')
+  const partDuty = byId('part-duty')
+  const partPorts = byId('part-ports')
+  const partRearBtn = byId('part-rear-btn')
+  const partDeps = byId('part-deps')
+  const partTip = byId('part-tip')
+  const partCardCta = byId('part-card-cta')
+  const partInstallBtn = byId('part-install-btn')
+  const partClose = byId('part-close')
+
+  const postCard = byId('post-card')
+  const postBadge = byId('post-badge')
+  const postTitle = byId('post-title')
+  const postSummary = byId('post-summary')
+  const postInstalledCount = byId('post-installed-count')
+  const postElapsedTime = byId('post-elapsed-time')
+  const postErrorsGroup = byId('post-errors-group')
+  const postErrors = byId('post-errors')
+  const postWarningsGroup = byId('post-warnings-group')
+  const postWarnings = byId('post-warnings')
+  const postActionBtn = byId('post-action-btn')
+  const postDismissBtn = byId('post-dismiss-btn')
+  const postClose = byId('post-close')
+
+  // Alt kamera ve görünüm kontrolleri
+  const cameraNav = byId('camera-nav')
+  const doorSwitch = byId('door-switch')
+  const doorLabel = byId('door-label')
+  const explodeSwitch = byId('explode-switch')
+
+  // Sağ Bento parça rafı ve güç testi
+  const bentoSubtitle = byId('bento-subtitle')
+  const shelfBadge = byId('shelf-badge')
+  const bentoGrid = byId('bento-grid')
+  const selectionBar = byId('selection-bar')
+  const selectionName = byId('selection-name')
+  const shelfInstallBtn = byId('shelf-install-btn')
+  const postBtn = byId('post-btn')
+  const postBtnText = byId('post-btn-text')
+  const powerOffBtn = byId('power-off-btn')
+  const showReportBtn = byId('show-report-btn')
+
+  // Süre sayacı ve kart görünürlük durumları
+  let exploreSeconds = 0
+  let assemblySeconds = 0
+  let lastFeedbackRef = null
+  let warningDismissed = false
+  let lastPostRef = null
+  let postDismissed = false
+  let lastSelectedId = null
+
+  function activeSeconds(mode) {
+    return mode === 'explore' ? exploreSeconds : assemblySeconds
+  }
+
+  function updateClockDisplay(mode = controller.state.mode) {
+    const formatted = formatDuration(activeSeconds(mode))
+    metricTime.textContent = formatted
+    if (!postCard.hidden) postElapsedTime.textContent = formatted
+  }
+
+  // Kamera açı butonlarını oluştur (Genel, Anakart, PSU, Ekran Kartı, Arka Panel)
+  const cameraButtons = new Map()
+  for (const [id, view] of Object.entries(views)) {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'cam-btn'
+    btn.dataset.view = id
+    btn.textContent = view.title
+    btn.setAttribute('aria-pressed', 'false')
+    btn.addEventListener('click', () => controller.setCamera(id))
+    cameraNav.append(btn)
+    cameraButtons.set(id, btn)
+  }
+
+  // Modüler Bento parça kartlarını oluştur
+  const shelfCards = new Map()
+  for (const [id, item] of partEntries) {
+    const card = document.createElement('button')
+    card.type = 'button'
+    card.className = 'bento-card'
+    card.setAttribute('role', 'listitem')
+    card.dataset.part = id
+    if (id === 'power') card.dataset.span = 'wide'
+    card.setAttribute('aria-pressed', 'false')
+
+    const top = document.createElement('div')
+    top.className = 'bento-top'
+
+    const icon = document.createElement('span')
+    icon.className = 'bento-icon'
+    icon.setAttribute('aria-hidden', 'true')
+    icon.innerHTML = partIcons[id] ?? ''
+
+    const badge = document.createElement('span')
+    badge.className = 'bento-badge'
+    badge.textContent = 'Bekliyor'
+
+    top.append(icon, badge)
+
+    const copy = document.createElement('div')
+    copy.className = 'bento-copy'
+
+    const name = document.createElement('span')
+    name.className = 'bento-name'
+    name.textContent = item.ad
+
+    const spec = document.createElement('span')
+    spec.className = 'bento-spec'
+    spec.textContent = partSpecs[id] ?? item.yuva
+
+    copy.append(name, spec)
+    card.append(top, copy)
+
+    card.addEventListener('click', () => {
+      const current = controller.state
+      if (current.installing) return
+      const isInstalled = current.installed.includes(id)
+      if (current.mode === 'explore' || isInstalled) {
+        controller.selectPart(current.selectedId === id ? null : id)
+        return
+      }
+      if (current.selectedId === id) {
+        controller.install(id)
+      } else {
+        controller.selectPart(id)
+      }
+    })
+
+    bentoGrid.append(card)
+    shelfCards.set(id, { card, badge })
+  }
+
+  // Mod geçişleri
+  for (const btn of modeButtons) {
+    btn.addEventListener('click', () => {
+      const targetMode = btn.dataset.mode
+      if (controller.state.mode === targetMode) return
+      controller.setMode(targetMode)
+    })
+  }
+
+  // Sıfırlama
+  resetBtn.addEventListener('click', () => {
+    assemblySeconds = 0
+    warningDismissed = true
+    postDismissed = false
+    controller.reset()
+    updateClockDisplay()
+  })
+
+  // Görünüm anahtarları
+  doorSwitch.addEventListener('click', () => controller.toggleDoor())
+  explodeSwitch.addEventListener('click', () => {
+    controller.setExploded(!controller.state.exploded)
+  })
+
+  // Parça kartı ve raf aksiyonları
+  partClose.addEventListener('click', () => controller.selectPart(null))
+  partRearBtn.addEventListener('click', () => controller.setCamera('rear'))
+  partInstallBtn.addEventListener('click', () => controller.install())
+  shelfInstallBtn.addEventListener('click', () => controller.install())
+
+  // Uyarı kartı kapatma
+  warningClose.addEventListener('click', () => {
+    warningDismissed = true
+    render(controller.state)
+  })
+
+  // Güç / POST Testi aksiyonları
+  postBtn.addEventListener('click', () => {
+    postDismissed = false
+    controller.runPost()
+  })
+
+  powerOffBtn.addEventListener('click', () => {
+    postDismissed = false
+    controller.powerOff()
+  })
+
+  showReportBtn.addEventListener('click', () => {
+    postDismissed = false
+    render(controller.state)
+  })
+
+  postClose.addEventListener('click', () => {
+    if (controller.state.post?.ok) {
+      postDismissed = true
+      render(controller.state)
+    } else {
+      controller.powerOff()
+    }
+  })
+
+  postDismissBtn.addEventListener('click', () => {
+    postDismissed = true
+    render(controller.state)
+  })
+
+  postActionBtn.addEventListener('click', () => {
+    postDismissed = false
+    controller.powerOff()
+  })
+
+  function renderPartCard(state) {
+    const { selectedId, selectedPart, installed, mode, installing } = state
+    if (!selectedId || !selectedPart) {
+      partCard.hidden = true
+      return
+    }
+    const isInstalled = installed.includes(selectedId)
+    const busy = Boolean(installing)
+
+    partStatusBadge.textContent = isInstalled ? 'Takılı' : 'Montaja Hazır'
+    partStatusBadge.dataset.tone = isInstalled ? 'accent' : 'support'
+    partCodeBadge.textContent = partSpecs[selectedId] ?? 'ATX'
+    partCardIcon.innerHTML = partIcons[selectedId] ?? ''
+    partTitle.textContent = selectedPart.ad
+    partSocket.textContent = selectedPart.yuva
+    partDuty.textContent = selectedPart.gorev
+
+    // Arka bağlantı portları (I/O)
+    partPorts.replaceChildren()
+    if (selectedPart.arkaBaglantilar.length > 0) {
+      for (const portName of selectedPart.arkaBaglantilar) {
+        const chip = document.createElement('span')
+        chip.className = 'port-chip'
+        chip.textContent = portName
+        partPorts.append(chip)
+      }
+      partRearBtn.hidden = !isInstalled
+    } else {
+      const empty = document.createElement('span')
+      empty.className = 'port-empty'
+      empty.textContent = 'Doğrudan arka panel portu yok (kasa içi bağlantı).'
+      partPorts.append(empty)
+      partRearBtn.hidden = true
+    }
+
+    // Bağımlılık bilgisi
+    if (selectedPart.bagimliliklar.length > 0) {
+      const names = selectedPart.bagimliliklar.map(dep => parts[dep].ad).join(' ve ')
+      partDeps.textContent = 'Önce ' + names + ' monte edilmelidir.'
+    } else {
+      partDeps.textContent = 'Doğrudan kasa gövdesine yerleştirilir; ön koşul bileşen yoktur.'
+    }
+
+    // Montaj ipucu (Serbest modda gizlenir)
+    partTip.textContent = mode === 'free'
+      ? 'Serbest Montaj modunda yönlendirme ipuçları devre dışıdır.'
+      : selectedPart.montajIpucu
+
+    const canMountNow = mode !== 'explore' && !isInstalled
+    partCardCta.hidden = !canMountNow
+    partInstallBtn.disabled = busy
+    partInstallBtn.textContent = mode === 'guided'
+      ? 'Kasa İçine Tak'
+      : 'Seçili Bileşeni Tak'
+  }
+
+  function renderWarningCard(state, showWarning) {
+    if (!showWarning) {
+      warningCard.hidden = true
+      return
+    }
+    const { feedback, mode } = state
+    warningCard.hidden = false
+    warningTitle.textContent = feedback.missing?.length
+      ? 'Montaj sırası uygun değil'
+      : 'İşlem tamamlanamadı'
+    warningBody.textContent = feedback.message ?? ''
+
+    warningActions.replaceChildren()
+    if (mode === 'guided' && feedback.missing?.length) {
+      for (const depId of feedback.missing) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'secondary-btn'
+        btn.textContent = 'Önce seç: ' + parts[depId].ad
+        btn.addEventListener('click', () => controller.selectPart(depId))
+        warningActions.append(btn)
+      }
+      warningActions.hidden = false
+    } else {
+      warningActions.hidden = true
+    }
+  }
+
+  function renderPostCard(state, showPost) {
+    if (!showPost) {
+      postCard.hidden = true
+      return
+    }
+    const { post, installed, mode } = state
+    postCard.hidden = false
+    postCard.dataset.ok = String(post.ok)
+
+    postBadge.textContent = post.ok ? 'Tanı Raporu · Sistem Aktif' : 'Tanı Raporu · Açılış Durduruldu'
+    postBadge.dataset.tone = post.ok ? 'accent' : 'support'
+    postTitle.textContent = post.status
+
+    if (post.ok && post.warnings.length === 0) {
+      postSummary.textContent =
+        'Tüm çekirdek bileşenler ve güç hatları doğrulandı. Kasa fanları, işlemci soğutucusu ve durum LED’leri aktif.'
+    } else if (post.ok) {
+      postSummary.textContent =
+        'Temel açılış öz sınaması geçildi ve sisteme güç verildi; ancak aşağıdaki donanım uyarılarını kontrol et.'
+    } else {
+      postSummary.textContent =
+        'Açılış öz sınaması (POST) kritik donanım eksikliği nedeniyle durduruldu. Eksik bileşenleri tamamlayıp testi yenile.'
+    }
+
+    postInstalledCount.textContent = installed.length + ' / ' + totalParts
+    postElapsedTime.textContent = formatDuration(activeSeconds(mode))
+
+    postErrors.replaceChildren()
+    if (post.errors.length > 0) {
+      for (const err of post.errors) {
+        const li = document.createElement('li')
+        li.textContent = err
+        postErrors.append(li)
+      }
+      postErrorsGroup.hidden = false
+    } else {
+      postErrorsGroup.hidden = true
+    }
+
+    postWarnings.replaceChildren()
+    if (post.warnings.length > 0) {
+      for (const warn of post.warnings) {
+        const li = document.createElement('li')
+        li.textContent = warn
+        postWarnings.append(li)
+      }
+      postWarningsGroup.hidden = false
+    } else {
+      postWarningsGroup.hidden = true
+    }
+
+    if (post.ok) {
+      postActionBtn.textContent = 'Gücü Kapat'
+      postActionBtn.dataset.tone = 'accent'
+      postDismissBtn.hidden = false
+    } else {
+      postActionBtn.textContent = 'Eksikleri Tamamla'
+      postActionBtn.dataset.tone = 'support'
+      postDismissBtn.hidden = true
+    }
+  }
+
+  function renderStageCue(state, anyCardOpen) {
+    if (anyCardOpen) {
+      stageCue.hidden = true
+      return
+    }
+    stageCue.hidden = false
+    const { installing, hoveredPart, feedback, post, mode, exploded, installed } = state
+    if (installing) {
+      stageCue.textContent = parts[installing].ad + ' yuvaya yerleştiriliyor…'
+    } else if (hoveredPart) {
+      stageCue.textContent = hoveredPart.ad + ' · İncelemek için dokun'
+    } else if (feedback?.ok && feedback.message && !post) {
+      stageCue.textContent = feedback.message
+    } else if (mode === 'explore') {
+      stageCue.textContent = exploded
+        ? 'Patlatılmış görünüm aktif · Bir bileşene dokunarak görevini ve arka portlarını incele.'
+        : 'Kasa üzerindeki veya Bileşen Rafı’ndaki bir parçaya dokunarak teknik detaylarını aç.'
+    } else if (installed.length === totalParts) {
+      stageCue.textContent = 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
+    } else if (mode === 'guided') {
+      stageCue.textContent =
+        'Bileşen Rafı’ndan bir parça seç; kasa içinde parlayan hedef yuvaya dokunarak monte et.'
+    } else {
+      stageCue.textContent =
+        'Serbest montaj aktif · İpucu olmadan bileşenleri doğru sırayla takıp POST testini çalıştır.'
+    }
+  }
+
+  function render(state) {
+    const {
+      mode, phase, installed, installing, selectedId,
+      camera, doorOpen, exploded, feedback, post,
+    } = state
+    const busy = Boolean(installing)
+    const installedCount = installed.length
+    const progressRatio = installedCount / totalParts
+    const progressPercent = Math.round(progressRatio * 100)
+
+    if (post !== lastPostRef) {
+      lastPostRef = post
+      postDismissed = false
+    }
+    if (feedback !== lastFeedbackRef) {
+      lastFeedbackRef = feedback
+      warningDismissed = false
+    }
+    if (selectedId && selectedId !== lastSelectedId && postDismissed === false && post?.ok) {
+      // Sistem çalışırken kullanıcı 3D sahneden parça seçerse parça bilgi kartını öne getir
+      postDismissed = true
+    }
+    lastSelectedId = selectedId
+
+    // Üst çubuk rozeti
+    if (busy) {
+      phaseBadge.textContent = 'Montaj Yapılıyor…'
+      phaseBadge.dataset.tone = 'support'
+    } else if (phase === 'running') {
+      phaseBadge.textContent = 'Sistem Çalışıyor'
+      phaseBadge.dataset.tone = 'accent'
+    } else if (phase === 'fault') {
+      phaseBadge.textContent = 'POST Arızası'
+      phaseBadge.dataset.tone = 'support'
+    } else if (mode === 'explore') {
+      phaseBadge.textContent = exploded ? 'Patlatılmış Keşif' : 'Keşif Modu'
+      phaseBadge.dataset.tone = 'neutral'
+    } else if (mode === 'guided') {
+      phaseBadge.textContent = 'Rehberli Montaj'
+      phaseBadge.dataset.tone = 'accent'
+    } else {
+      phaseBadge.textContent = 'Serbest Montaj'
+      phaseBadge.dataset.tone = 'neutral'
+    }
+
+    // Mod düğmeleri
+    for (const btn of modeButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode))
+    }
+
+    // Tabular-nums sayaçlar
+    metricStep.textContent = installedCount + ' / ' + totalParts
+    metricProgress.textContent = '%' + progressPercent
+    progressFill.style.transform = `scaleX(${progressRatio})`
+    updateClockDisplay(mode)
+
+    resetBtn.hidden = mode === 'explore'
+    resetBtn.disabled = busy || (installedCount === 0 && !post)
+
+    // Kamera düğmeleri
+    for (const [id, btn] of cameraButtons) {
+      btn.setAttribute('aria-pressed', String(camera === id))
+    }
+
+    // Yan Cam ve Patlatılmış Görünüm anahtarları
+    doorSwitch.setAttribute('aria-checked', String(doorOpen))
+    doorSwitch.disabled = exploded || busy
+    doorLabel.textContent = doorOpen ? 'Yan Cam · Açık' : 'Yan Cam · Kapalı'
+
+    explodeSwitch.setAttribute('aria-checked', String(exploded))
+    explodeSwitch.disabled = mode !== 'explore' || busy
+    explodeSwitch.title = mode !== 'explore'
+      ? 'Patlatılmış görünüm yalnızca Keşif modunda kullanılır'
+      : 'Tüm parçaları eksenleri boyunca dışarı aç'
+
+    // Bento parça rafı
+    shelfBadge.textContent = installedCount + ' / ' + totalParts + ' Takılı'
+    shelfBadge.dataset.tone = installedCount === totalParts ? 'accent' : 'neutral'
+
+    if (mode === 'explore') {
+      bentoSubtitle.textContent = 'Bileşenlere dokunarak görev, yuva ve arka portlarını incele.'
+    } else if (mode === 'guided') {
+      bentoSubtitle.textContent = 'Hazır bileşeni seçip parlayan yuvaya veya ikinci kez karta dokun.'
+    } else {
+      bentoSubtitle.textContent = 'Yönlendirme kapalıdır; doğru donanım sırasını kendin kur.'
+    }
+
+    for (const [id, { card, badge }] of shelfCards) {
+      const isInstalled = installed.includes(id)
+      const isSelected = selectedId === id
+      const isInstalling = installing === id
+
+      card.disabled = busy
+      card.setAttribute('aria-pressed', String(isSelected))
+
+      if (isInstalling) {
+        card.dataset.state = 'installing'
+        badge.textContent = 'Takılıyor…'
+      } else if (isInstalled) {
+        card.dataset.state = 'installed'
+        badge.textContent = isSelected ? 'İnceleniyor' : 'Takılı'
+      } else if (isSelected) {
+        card.dataset.state = 'ready'
+        badge.textContent = 'Seçili'
+      } else if (mode === 'guided') {
+        const ready = controller.canInstall(id).ok
+        card.dataset.state = ready ? 'ready' : 'pending'
+        badge.textContent = ready ? 'Hazır' : 'Bekliyor'
+      } else {
+        card.dataset.state = 'waiting'
+        badge.textContent = 'Bekliyor'
+      }
+    }
+
+    // Seçili raf parçası için hızlı yerleştirme çubuğu
+    const selectedOnShelf = mode !== 'explore' && selectedId && !installed.includes(selectedId)
+    selectionBar.hidden = !selectedOnShelf
+    if (selectedOnShelf) {
+      selectionName.textContent = parts[selectedId].ad
+      shelfInstallBtn.disabled = busy
+    }
+
+    // Güç / POST düğmeleri
+    postBtn.disabled = busy
+    postBtn.dataset.running = String(phase === 'running')
+    postBtn.dataset.fault = String(phase === 'fault')
+    if (phase === 'running' || phase === 'fault') {
+      postBtnText.textContent = 'POST Testini Yenile'
+    } else {
+      postBtnText.textContent = 'Güç / POST Testi'
+    }
+
+    powerOffBtn.hidden = phase !== 'running'
+    powerOffBtn.disabled = busy
+    showReportBtn.hidden = !(post && postDismissed)
+
+    // Liquid Glass kartların öncelik ve görünürlük yönetimi
+    const showPost = Boolean(post) && !postDismissed
+    const showWarning = Boolean(
+      feedback && feedback.ok === false && !feedback.status && !warningDismissed && !showPost
+    )
+    const showPart = Boolean(selectedId && state.selectedPart) && !showPost
+
+    renderPostCard(state, showPost)
+    renderWarningCard(state, showWarning)
+    if (showPart) {
+      renderPartCard(state)
+      partCard.hidden = false
+    } else {
+      partCard.hidden = true
+    }
+
+    renderStageCue(state, showPost || showWarning || showPart)
+  }
+
+  // Saniyelik süre sayacı (POST Başarılı durumunda montaj süresini dondurur)
+  const timerId = window.setInterval(() => {
+    const { mode, phase } = controller.state
+    if (mode === 'explore') {
+      exploreSeconds += 1
+      updateClockDisplay('explore')
+    } else if (phase !== 'running') {
+      assemblySeconds += 1
+      updateClockDisplay(mode)
+    }
+  }, 1000)
+
+  const unsubscribe = controller.subscribe(render)
+  statusSkeleton.hidden = true
+
+  return {
+    destroy() {
+      window.clearInterval(timerId)
+      unsubscribe()
+    },
+  }
+}

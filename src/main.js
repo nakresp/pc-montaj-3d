@@ -2,7 +2,7 @@ import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { setupStudio } from './scene/studio.js'
 import { createComputer } from './scene/components.js'
 import { createController } from './controller.js'
-import { testPanel } from './ui/test.js'
+import { createLabUI } from './ui/lab.js'
 
 function start() {
   const canvas = document.querySelector('canvas')
@@ -15,7 +15,7 @@ function start() {
   const computer = createComputer(scene)
   computer.door.traverse(object => { object.castShadow = false })
   const runtime = createController(computer, camera, canvas, reduced)
-  const panel = testPanel(runtime.api)
+  createLabUI(runtime.api)
   const stage = canvas.parentElement
   function resize() {
     const width = canvas.clientWidth
@@ -36,7 +36,6 @@ function start() {
     if (shadowDirty) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
     runtime.updatePicking(pickingDirty)
-    panel.measure(now)
   })
   return runtime.api
 }
@@ -45,6 +44,9 @@ export let controller
 try {
   controller = start()
 } catch (error) {
-  document.querySelector('#status').textContent = '3D sahne başlatılamadı. WebGL 2 desteğini kontrol edin.'
+  const statusText = document.querySelector('#status .status-text') ?? document.querySelector('#status')
+  if (statusText) {
+    statusText.textContent = '3D sahne başlatılamadı. WebGL 2 desteğini kontrol edin.'
+  }
   console.error(error)
 }
