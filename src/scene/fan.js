@@ -39,7 +39,7 @@ export function fan(parent, name, size, x, y, z, accent = m.halo) {
     disc(frame, m.rubber, r * 0.97, 2, 0, 0, 0, 64)
   }
   const lip = name === 'intake' ? 5.5 : 2
-  ring(frame, accent, r * 0.96, r * 0.045, 0, 0, lip)
+  ring(frame, m.halo, r * 0.96, r * 0.045, 0, 0, lip)
   ring(frame, m.graphite, r * 0.9, 1.5, 0, 0, 2)
   if (name === 'intake') ring(frame, m.mint, r * 0.985, 0.8, 0, 0, lip)
   for (const i of [-1, 1]) for (const j of [-1, 1]) {

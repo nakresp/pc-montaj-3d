@@ -1,7 +1,8 @@
 import { Raycaster, Vector2 } from 'three'
+import { m } from './geometry.js'
 import { exploration } from '../logic/exploration.js'
 
-export function enablePicking(canvas, camera, pc, components) {
+export function enablePicking(canvas, camera, pc, components, onPick) {
   const ray = new Raycaster()
   const pointer = new Vector2()
   const owners = new Map()
@@ -12,13 +13,16 @@ export function enablePicking(canvas, camera, pc, components) {
       if (!mesh.isMesh) return
       owners.set(mesh, id)
       const mat = mesh.material
-      if (!mat.emissive) return
+      if (!mat.emissive || mat === m.halo || mat === m.status) return
       // Aynı malzemeyi kullanan başka parçalar vurgudan etkilenmesin.
       if (!copies.has(mat)) copies.set(mat, mat.clone())
       mesh.material = copies.get(mat)
     })
     materials.set(id, copies)
   }
+
+  const button = pc.getObjectByName('power-button')
+  button.traverse(item => { if (item.isMesh) item.userData.powerButton = true })
 
   function highlight() {
     const { selectedId, hoveredId } = exploration.state
@@ -29,7 +33,6 @@ export function enablePicking(canvas, camera, pc, components) {
         else if (id === hoveredId) copy.emissive.setHex(0x75501f)
       }
     }
-    canvas.style.cursor = hoveredId ? 'pointer' : ''
   }
   exploration.addEventListener('selectionchange', highlight)
   exploration.addEventListener('hoverchange', highlight)
@@ -41,10 +44,12 @@ export function enablePicking(canvas, camera, pc, components) {
     // Görünür şasi yüzeyleri ışını keser. Camın ve saydam baskıların
     // arkasındaki parça ise gerçek yüzeyinden seçilebilir.
     const hit = ray.intersectObject(pc).find(({ object }) => {
-      if (object.material.transparent) return false
+      if (object.material.transparent && !object.userData.socket) return false
       for (let node = object; node; node = node.parent) if (!node.visible) return false
       return true
     })
+    if (hit?.object.userData.powerButton) return 'power-button'
+    if (hit?.object.userData.socket) return 'slot'
     return owners.get(hit?.object) ?? null
   }
 
@@ -53,6 +58,7 @@ export function enablePicking(canvas, camera, pc, components) {
   let dirty = false
   function leave() {
     position = null
+    canvas.style.cursor = ''
     exploration.hover(null)
   }
   function moved(event) {
@@ -73,7 +79,7 @@ export function enablePicking(canvas, camera, pc, components) {
   })
   canvas.addEventListener('pointerup', event => {
     if (press?.id === event.pointerId && !moved(event)) {
-      exploration.select(pick(event))
+      onPick(pick(event))
       if (event.pointerType !== 'touch') {
         position = event
         dirty = true
@@ -90,7 +96,11 @@ export function enablePicking(canvas, camera, pc, components) {
   // Aynı karedeki işaretçi hareketlerini birleştir. Kamera veya parçalar
   // hareket ederken sabit işaretçinin altındaki nesneyi de yeniden değerlendir.
   return moving => {
-    if (position && (dirty || moving)) exploration.hover(pick(position))
+    if (position && (dirty || moving)) {
+      const hit = pick(position)
+      canvas.style.cursor = hit ? 'pointer' : ''
+      exploration.hover(Object.hasOwn(components, hit) ? hit : null)
+    }
     dirty = false
   }
 }

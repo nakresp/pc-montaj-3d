@@ -1,3 +1,4 @@
+import { coverFade } from './geometry.js'
 import { portraitOffset } from '../data/views.js'
 import { MathUtils, Vector3 } from 'three'
 
@@ -16,31 +17,6 @@ const targets = {
   'power-24': [-474, -13, 370],
 }
 
-// Şasi, cam ve soğutucular ortak malzemeler kullanır. Yalnızca çıkış
-// yolundaki parçalar için saydam kopyalar oluştur ve tekrar kullan.
-function coverFade(root) {
-  const surfaces = []
-  const copies = new Map()
-  root.traverse(item => {
-    if (!item.isMesh) return
-    const original = item.material
-    if (!copies.has(original)) {
-      const copy = original.clone()
-      copy.transparent = true
-      copy.depthWrite = false
-      copies.set(original, copy)
-    }
-    surfaces.push([item, original, copies.get(original)])
-  })
-  return opacity => {
-    root.visible = opacity > 0
-    for (const [item, original, copy] of surfaces) {
-      copy.opacity = original.opacity * opacity
-      item.material = opacity === 1 ? original : copy
-    }
-  }
-}
-
 export function explodedView(pc, reduced) {
   const tracks = Object.entries(targets).map(([name, target]) => {
     const item = pc.getObjectByName(name)
@@ -57,11 +33,11 @@ export function explodedView(pc, reduced) {
 
   // Tek zaman çizelgesi iki yönde de çalışır. Ara konumdan geri dönmek
   // hareket yolunu değiştirmez ve montaj koordinatlarında hata birikmez.
-  return function update(delta, exploded, rig) {
+  return function update(delta, exploded, rig, instant = false) {
     const target = Number(exploded)
     if (target === progress && portrait === rig.portrait) return false
     portrait = rig.portrait
-    const step = reduced.matches ? 1 : delta / 1.65
+    const step = instant || reduced.matches ? 1 : delta / 1.65
     progress = MathUtils.clamp(progress + (exploded ? step : -step), 0, 1)
     // Geri toplarken parçalar hizalanmadan kamerayı yaklaştırma.
     rig.setExploded(exploded || progress > 0.50)

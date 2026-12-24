@@ -3,15 +3,15 @@ body {
   height: 100dvh;
   margin: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
   background: radial-gradient(ellipse at 48% 42%, #f1f5f8, #c4d0db);
   font: 500 14px system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   color: #283647;
 }
-main { position: relative; width: 100%; min-height: 0; }
-canvas { display: block; width: 100%; height: 100dvh; cursor: grab; }
+main { grid-row: 2; position: relative; width: 100%; min-height: 0; }
+canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 canvas:active { cursor: grabbing; }
 #status { position: absolute; inset: 45% 8% auto; text-align: center; }
 footer:not([hidden]) {
@@ -74,4 +74,44 @@ button:disabled { opacity: 0.48; cursor: default; }
 @media (max-height: 480px) {
   footer:not([hidden]) { margin-bottom: 4px; gap: 4px; padding: 4px; }
   button { padding: 4px 8px; }
+}
+
+header:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  gap: 4px 12px;
+  padding: 8px;
+  background: #1e2938;
+  color: #e1eaf1;
+}
+#actions, #shelf:not([hidden]) { display: flex; align-items: center; gap: 4px; }
+header button, header select {
+  min-height: 44px;
+  border: 1px solid #ffffff38;
+  border-radius: 8px;
+  background: #283647;
+  color: inherit;
+  font: inherit;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+#post, #install { color: #71e0c6; }
+#result { font-size: 13px; text-align: center; max-width: 52ch; }
+#result[data-ok=false] { color: #ffd18a; }
+#result[data-ok=true] { color: #71e0c6; }
+#shelf { order: 1; }
+#shelf select, #install { display: none; }
+#shelf [data-part] { font-size: 13px; }
+@media (min-width: 1051px) and (min-height: 541px) {
+  #shelf { flex-basis: 100%; justify-content: center; }
+}
+@media (max-width: 1050px), (max-height: 540px) {
+  #shelf [data-part] { display: none; }
+  #shelf select, #install { display: block; }
+  header:not([hidden]) { font-size: 12px; padding: 4px; }
+  header button, header select { padding: 4px; }
+  #result { order: 2; font-size: 12px; }
 }

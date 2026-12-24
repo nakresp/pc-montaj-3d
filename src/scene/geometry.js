@@ -39,7 +39,8 @@ export const m = {
   alloy: brushedAluminium(),
   board: metal(0x172426, 0.08, 0.86), gold: metal(0xe6ad52, 0.54, 0.37),
   mint: new THREE.MeshStandardMaterial({ color: 0x38ae9d, emissive: 0x267767 }),
-  halo: new THREE.MeshStandardMaterial({ color: 0x65e4d2, emissive: 0x43ccbd }),
+  halo: new THREE.MeshStandardMaterial({ color: 0x42605e, emissive: 0x40fce0, emissiveIntensity: 0 }),
+  status: new THREE.MeshStandardMaterial({ color: 0x234333, emissive: 0x66ff91, emissiveIntensity: 0 }),
 }
 
 export function mesh(parent, geometry, material, x, y, z) {
@@ -113,5 +114,30 @@ export function batch(parent) {
       return geo.applyMatrix4(obj.matrix)
     })
     mesh(parent, mergeGeometries(geometries), material, 0, 0, 0)
+  }
+}
+
+// Şasi, cam ve soğutucular ortak malzemeler kullanır. Yalnızca çıkış
+// yolundaki parçalar için saydam kopyalar oluştur ve tekrar kullan.
+export function coverFade(root) {
+  const surfaces = []
+  const copies = new Map()
+  root.traverse(item => {
+    if (!item.isMesh) return
+    const original = item.material
+    if (!copies.has(original)) {
+      const copy = original.clone()
+      copy.transparent = true
+      copy.depthWrite = false
+      copies.set(original, copy)
+    }
+    surfaces.push([item, original, copies.get(original)])
+  })
+  return opacity => {
+    root.visible = opacity > 0
+    for (const [item, original, copy] of surfaces) {
+      copy.opacity = original.opacity * opacity
+      item.material = opacity === 1 ? original : copy
+    }
   }
 }

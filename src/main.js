@@ -1,11 +1,7 @@
-import { PerspectiveCamera, Scene, WebGLRenderer, MathUtils } from 'three'
+import { PerspectiveCamera, Scene, WebGLRenderer } from 'three'
 import { setupStudio } from './scene/studio.js'
 import { createComputer } from './scene/components.js'
-import { cameraRig } from './scene/camera.js'
-import { transition } from './logic/motion.js'
-import { exploration } from './logic/exploration.js'
-import { explodedView } from './scene/explode.js'
-import { enablePicking } from './scene/picking.js'
+import { createController } from './controller.js'
 import { testPanel } from './ui/test.js'
 
 function start() {
@@ -16,25 +12,10 @@ function start() {
   camera.position.z = 1000
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   setupStudio(scene, renderer)
-  const { pc, door, components } = createComputer(scene)
-  const animateParts = explodedView(pc, reduced)
-  const updatePicking = enablePicking(canvas, camera, pc, components)
-  door.traverse(object => { object.castShadow = false })
-
-  let open = false
-  let swing
-  function toggleDoor() {
-    open = !open
-    const from = door.rotation.y
-    const to = open ? MathUtils.degToRad(-112) : 0
-    swing = transition(reduced.matches ? 0 : 0.75, t => {
-      door.rotation.y = MathUtils.lerp(from, to, t)
-    })
-    return open
-  }
-
-  const panel = testPanel(id => rig.select(id), toggleDoor)
-  const rig = cameraRig(camera, canvas, reduced, panel.markView)
+  const computer = createComputer(scene)
+  computer.door.traverse(object => { object.castShadow = false })
+  const runtime = createController(computer, camera, canvas, reduced)
+  const panel = testPanel(runtime.api)
   const stage = canvas.parentElement
   function resize() {
     const width = canvas.clientWidth
@@ -42,7 +23,7 @@ function start() {
     if (!width || !height || !stage.clientHeight) return
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     renderer.setSize(width, height, false)
-    rig.resize(width, stage.clientHeight, height)
+    runtime.resize(width, stage.clientHeight, height)
   }
   new ResizeObserver(resize).observe(stage)
   resize()
@@ -51,18 +32,18 @@ function start() {
   renderer.setAnimationLoop(now => {
     const delta = Math.min((now - last) / 1000, 0.1)
     last = now
-    if (swing && !swing(delta)) swing = null
-    const moving = animateParts(delta, exploration.state.exploded, rig)
-    if (moving) renderer.shadowMap.needsUpdate = true
-    const cameraMoving = rig.update(delta)
+    const { shadowDirty, pickingDirty } = runtime.update(delta)
+    if (shadowDirty) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
-    updatePicking(moving || cameraMoving || Boolean(swing))
+    runtime.updatePicking(pickingDirty)
     panel.measure(now)
   })
+  return runtime.api
 }
 
+export let controller
 try {
-  start()
+  controller = start()
 } catch (error) {
   document.querySelector('#status').textContent = '3D sahne başlatılamadı. WebGL 2 desteğini kontrol edin.'
   console.error(error)

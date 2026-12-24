@@ -8,6 +8,22 @@
     <link rel="stylesheet" href="/src/ui/test.css" />
   </head>
   <body>
+    <header hidden>
+      <div id="actions">
+        <select id="mode" aria-label="Çalışma modu">
+          <option value="explore">Keşif</option>
+          <option value="guided">Rehberli Montaj</option>
+          <option value="free">Serbest Montaj</option>
+        </select>
+        <button id="reset" type="button">Sıfırla</button>
+        <button id="post" type="button">Güç / POST</button>
+      </div>
+      <div id="shelf" hidden aria-label="Parça rafı">
+        <select id="part" aria-label="Raftaki parçalar"><option value="">Parça seç</option></select>
+        <button type="button" id="install">Tak</button>
+      </div>
+      <output id="result" aria-live="polite"></output>
+    </header>
     <main>
       <canvas aria-label="3D ATX kasa. Döndürmek için sürükleyin."></canvas>
       <p id="status">Sahne hazırlanıyor…</p>

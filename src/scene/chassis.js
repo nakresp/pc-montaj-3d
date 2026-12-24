@@ -80,7 +80,7 @@ function shroud(body) {
     box(body, m.dark, 3.4, 45, 1, -27 + i * 6, -171, 102.1, 0.5).rotation.z = -0.41
   }
   box(body, m.trim, 392, 3, 2, -6, -129, 102)
-  box(body, m.mint, 60, 1.3, 1, 145, -129, 103)
+  box(body, m.halo, 60, 1.3, 1, 145, -129, 103)
 }
 
 function tray(body) {
@@ -116,7 +116,7 @@ export function chassis(parent) {
     }
   }
   tray(body)
-  shroud(covers)
+  shroud(group(covers, 'shroud'))
   rearPanel(covers)
   frontPanel(body)
 

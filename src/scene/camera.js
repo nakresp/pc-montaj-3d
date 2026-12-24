@@ -69,10 +69,13 @@ export function cameraRig(camera, canvas, reduced, onView) {
     camera.setViewOffset(width, height, 0, 0, width, canvasHeight)
     if (catalog !== views && catalog !== expandedCatalog()) {
       catalog = expandedCatalog()
-      active = 'general'
+      select('general', true)
+    } else if (!active) {
+      camera.position.sub(controls.target).multiplyScalar(distance(catalog.general) / previous).add(controls.target)
+    } else if (!motion) {
+      // Devam eden geçiş mesafeyi zaten güncel en-boy oranından hesaplar.
+      select(active, true)
     }
-    if (active) select(active, true)
-    else camera.position.sub(controls.target).multiplyScalar(distance(catalog.general) / previous).add(controls.target)
   }
 
   function update(delta) {

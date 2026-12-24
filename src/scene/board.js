@@ -56,6 +56,9 @@ export function motherboard(parent) {
     disc(b, m.gold, 4.3, 0.6, x, y, 0.3)
     screw(b, x, y, 1.1)
   }
+  box(b, m.dark, 12, 7, 3, 34, 64, 1.5, 1)
+  disc(b, m.status, 2.6, 2, 34, 64, 3)
+  label(b, 'PWR', 5, 21, 64, 1)
   const power = group(parent, 'power')
   powerSocket(b, power, 8, -174, 196)
   powerSocket(b, power, 24, 34, 117)
