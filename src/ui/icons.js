@@ -1,5 +1,13 @@
 // Tek tip 1.5px çizgi kalınlığında donanım şema ikonları.
 export const partIcons = {
+  cmos_battery: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="7"/>
+    <path d="M9 12h6m-3-3v6"/>
+  </svg>`,
+  bios_chip: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <path d="M6 4h4a2 2 0 0 0 4 0h4v16H6zM3 6h3M3 10h3M3 14h3M3 18h3M18 6h3M18 10h3M18 14h3M18 18h3"/>
+    <circle cx="9" cy="9" r=".6"/>
+  </svg>`,
   thermal_paste: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
     <path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13ZM8 15a4 4 0 0 0 4 4"/>
   </svg>`,
@@ -62,6 +70,8 @@ export const partIcons = {
 }
 
 export const partSpecs = {
+  cmos_battery: 'CR2032 · 3 V',
+  bios_chip: 'Flash ROM · SOIC-8',
   thermal_paste: 'Isı iletimi',
   sata_hdd: 'SATA · 1 TB',
   psu: 'ATX · 650 W',

@@ -75,6 +75,38 @@ test('Keşif ayrıntıları dokuz montaj adımından ayrıdır ve gerçek yüzey
   }
 })
 
+test('CMOS pili ve BIOS entegresi anakartla taşınır ve ayrı ayrı vurgulanır', () => {
+  const { api, components, frame, click } = lab()
+  const board = components.motherboard
+  const battery = board.getObjectByName('cmos_battery')
+  const chip = board.getObjectByName('bios_chip')
+  const surface = item => item.localToWorld(new Vector3(0, 0, 4))
+  const highlighted = item => item.children.some(mesh => mesh.material.emissive?.getHex() === 0x108d78)
+  const offsets = [battery, chip].map(item => board.worldToLocal(surface(item)))
+  for (const exploded of [false, true, false]) {
+    api.setExploded(exploded)
+    frame()
+    api.setCamera('board')
+    frame()
+    for (const [index, item] of [battery, chip].entries()) {
+      const point = surface(item)
+      assert.ok(board.worldToLocal(point.clone()).distanceTo(offsets[index]) < 1e-6)
+      assert.equal(click(...point.toArray()), item.name)
+      assert.equal(api.state.selectedPart, parts[item.name])
+      assert.equal(highlighted(item), true)
+      assert.equal(highlighted(item === battery ? chip : battery), false)
+    }
+  }
+  api.selectPart(null)
+  assert.equal(highlighted(chip), false)
+  api.setMode('guided')
+  api.reset({ assembled: true })
+  api.setCamera('board')
+  frame()
+  assert.equal(click(...surface(battery).toArray()), 'motherboard')
+  assert.equal(click(...surface(chip).toArray()), 'motherboard')
+})
+
 test('POST yalnızca seçilen soğutmanın fanlarını çalıştırır', async () => {
   const { api, pc, frame, click } = lab()
   const air = pc.getObjectByName('air').getObjectByName('rotor')

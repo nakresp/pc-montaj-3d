@@ -57,6 +57,65 @@ function chipset(board, id, code, x, y, width, height) {
   label(block, code, 9, 1, 0, 10.9, '#19242c')
 }
 
+function cmosBattery(board) {
+  const holder = group(board, 'cmos_battery', -19, 16, 0)
+  disc(holder, m.rubber, 12.4, 1.5, 0, 0, 0.75, 48)
+  // Sağdaki açıklıkta metal yay, karşı kenarda iki plastik tutucu bulunur.
+  const rim = new THREE.LatheGeometry([
+    new THREE.Vector2(12.4, 1.5), new THREE.Vector2(12.4, 3.7),
+    new THREE.Vector2(12, 4.1), new THREE.Vector2(10.3, 4.1),
+    new THREE.Vector2(10.3, 1.5),
+  ], 48, Math.PI / 2 + 0.32, 2 * Math.PI - 0.64)
+  mesh(holder, rim.rotateX(Math.PI / 2), m.dark, 0, 0, 0)
+  for (const side of [-1, 1]) {
+    box(holder, m.dark, 3.4, 3.2, 1.3, -8.9, side * 5.2, 4.6, 0.4).rotation.z = -side * 0.53
+  }
+  box(holder, m.alloy, 1, 5, 4.8, 11.2, 0, 2.9, 0.2)
+  box(holder, m.alloy, 3.8, 5, 0.65, 9.8, 0, 5, 0.25).rotation.y = -0.12
+
+  // 20 mm çap ve 3,2 mm kalınlık. Kıvrılmış kenar stüdyo ışığını yakalar.
+  const cell = new THREE.LatheGeometry([
+    new THREE.Vector2(0, 0), new THREE.Vector2(9.5, 0),
+    new THREE.Vector2(10, 0.5), new THREE.Vector2(10, 2.8),
+    new THREE.Vector2(9.7, 3.2), new THREE.Vector2(9.1, 3.2),
+    new THREE.Vector2(8.8, 3), new THREE.Vector2(8.5, 3),
+    new THREE.Vector2(8.3, 3.15), new THREE.Vector2(0, 3.15),
+  ], 48)
+  const steel = new THREE.MeshStandardMaterial({ color: 0xe5e9ed, metalness: 0.87, roughness: 0.25 })
+  mesh(holder, cell.rotateX(Math.PI / 2), steel, 0, 0, 1.5)
+  label(holder, 'CR2032', 3.8, 0, 0, 4.72, '#232c36')
+  label(holder, '3V', 3.2, 0, -4.6, 4.72, '#232c36')
+  box(holder, m.dark, 3.8, 0.7, 0.12, 0, 4.8, 4.7)
+  box(holder, m.dark, 0.7, 3.8, 0.12, 0, 4.8, 4.7)
+}
+
+function biosChip(board) {
+  const chip = group(board, 'bios_chip', -44, 12, 0)
+  const outline = new THREE.Shape()
+  outline.moveTo(-6.2, -6.7)
+  outline.lineTo(6.2, -6.7)
+  outline.lineTo(6.2, 6.7)
+  outline.lineTo(1.8, 6.7)
+  outline.absarc(0, 6.7, 1.8, 0, -Math.PI, true)
+  outline.lineTo(-6.2, 6.7)
+  outline.closePath()
+  const body = new THREE.ExtrudeGeometry(outline, {
+    depth: 2.8, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 1, curveSegments: 6,
+  })
+  mesh(chip, body, m.dark, 0, 0, 1)
+  // SOIC bacakları gövdeden dışa kıvrılarak lehim yüzeyine iner.
+  for (const side of [-1, 1]) {
+    for (const y of [-4.8, -1.6, 1.6, 4.8]) {
+      box(chip, m.silver, 1.6, 1.5, 0.6, side * 7, y, 2.3)
+      box(chip, m.silver, 0.6, 1.5, 2.3, side * 8, y, 1.4).rotation.y = -side * 0.45
+      box(chip, m.silver, 2.3, 1.5, 0.6, side * 9.4, y, 0.35)
+    }
+  }
+  disc(chip, m.gold, 0.8, 0.2, -4.5, 5, 4.1, 16)
+  box(chip, m.white, 11.5, 5.6, 0.15, 0, -0.4, 4.15)
+  label(chip, 'BIOS', 4, 0, -0.4, 4.3, '#19242c')
+}
+
 export function motherboard(parent) {
   const board = group(parent, 'motherboard', ...mounts.motherboard)
   motherboardIO(board)
@@ -109,7 +168,8 @@ export function motherboard(parent) {
     box(b, m.silver, 10, 2, 1, 36, 32 - i * 14, 10)
   }
   for (const x of [-138, -86, -34]) box(b, m.dark, 41, 7, 9, x, -80, 5)
-  disc(b, m.silver, 10, 4, -17, 16, 3)
+  cmosBattery(b)
+  biosChip(b)
   chipset(b, 'northbridge', 'NB', -48, 55, 30, 17)
   chipset(b, 'southbridge', 'SB', 11, 17, 32, 29)
 }
