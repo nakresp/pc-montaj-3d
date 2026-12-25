@@ -20,6 +20,9 @@ export function createLabUI(controller) {
   const metricProgress = byId('metric-progress')
   const progressFill = byId('progress-fill')
   const metricTime = byId('metric-time')
+  const muteToggle = byId('mute-toggle')
+  const muteLabel = byId('mute-label')
+  const soundWaves = byId('sound-waves')
   const resetBtn = byId('reset-btn')
 
   // Sahne üzeri Liquid Glass kartlar
@@ -39,23 +42,22 @@ export function createLabUI(controller) {
   const partTitle = byId('part-title')
   const partSocket = byId('part-socket')
   const partDuty = byId('part-duty')
+  const partCoolerBlock = byId('part-cooler-block')
+  const partCoolerHint = byId('part-cooler-hint')
+  const partPortsBlock = byId('part-ports-block')
   const partPorts = byId('part-ports')
-  const partRearBtn = byId('part-rear-btn')
+  const partDepsBlock = byId('part-deps-block')
+  const partDepsLabel = byId('part-deps-label')
   const partDeps = byId('part-deps')
+  const partTipLabel = byId('part-tip-label')
   const partTip = byId('part-tip')
   const partCardCta = byId('part-card-cta')
-  const partInstallBtn = byId('part-install-btn')
   const partFocusBtn = byId('part-focus-btn')
+  const partFocusLabel = byId('part-focus-label')
   const partRemoveBtn = byId('part-remove-btn')
-  const muteToggle = byId('mute-toggle')
+  const partInstallBtn = byId('part-install-btn')
+  const partRearBtn = byId('part-rear-btn')
   const partClose = byId('part-close')
-  const coolerSwitch = document.createElement('button')
-  coolerSwitch.type = 'button'
-  coolerSwitch.className = 'secondary-btn'
-  coolerSwitch.addEventListener('click', () => {
-    controller.setCooler(controller.state.coolerType === 'air' ? 'aio' : 'air')
-  })
-  partCardCta.append(coolerSwitch)
 
   const postCard = byId('post-card')
   const postBadge = byId('post-badge')
@@ -71,24 +73,36 @@ export function createLabUI(controller) {
   const postDismissBtn = byId('post-dismiss-btn')
   const postClose = byId('post-close')
 
-  // Alt kamera ve görünüm kontrolleri
+  // Alt kamera, yakınlaştırma ve görünüm kontrolleri
   const cameraNav = byId('camera-nav')
+  const camZoomOut = byId('cam-zoom-out')
+  const camZoomIn = byId('cam-zoom-in')
+  const camResetBtn = byId('cam-reset-btn')
   const doorSwitch = byId('door-switch')
   const doorLabel = byId('door-label')
   const explodeSwitch = byId('explode-switch')
 
-  // Sağ Bento parça rafı ve güç testi
+  // Sağ Bento parça rafı, soğutucu seçici ve ön panel
   const bentoSubtitle = byId('bento-subtitle')
   const shelfBadge = byId('shelf-badge')
+  const coolerButtons = [...document.querySelectorAll('.cooler-seg-btn[data-cooler-option]')]
+  const shelfCoolerHint = byId('shelf-cooler-hint')
   const bentoGrid = byId('bento-grid')
   const selectionBar = byId('selection-bar')
   const selectionName = byId('selection-name')
   const shelfInstallBtn = byId('shelf-install-btn')
+  const powerLedPill = byId('power-led-pill')
+  const powerLedState = byId('power-led-state')
+  const hddLedPill = byId('hdd-led-pill')
+  const hddLedState = byId('hdd-led-state')
   const postBtn = byId('post-btn')
   const postBtnText = byId('post-btn-text')
   const systemResetBtn = byId('system-reset-btn')
-  const shutdownDialog = byId('shutdown-dialog')
   const showReportBtn = byId('show-report-btn')
+  const shutdownDialog = byId('shutdown-dialog')
+  const shutdownQuestionEl = byId('shutdown-question')
+  const shutdownConfirmBtn = byId('shutdown-confirm')
+  const shutdownCancelBtn = byId('shutdown-cancel')
 
   // Süre sayacı, önbellek ve kart görünürlük durumları
   let exploreSeconds = 0
@@ -99,6 +113,7 @@ export function createLabUI(controller) {
   let postDismissed = false
   let lastSelectedId = null
   let resetNotice = false
+  let coolerGuidance = ''
   let lastCoreKey = ''
   let lastAnyCardOpen = false
 
@@ -132,6 +147,45 @@ export function createLabUI(controller) {
     btn.addEventListener('click', () => controller.setCamera(id))
     cameraNav.append(btn)
     cameraButtons.set(id, btn)
+  }
+
+  // Kamera yakınlaştırma (+ / -) ve sıfırlama aksiyonları
+  camZoomOut.addEventListener('click', () => controller.zoomOut())
+  camZoomIn.addEventListener('click', () => controller.zoomIn())
+  camResetBtn.addEventListener('click', () => controller.resetCamera())
+
+  // Soğutucu tipi seçici (Hava Soğutma / Sıvı Soğutma)
+  function handleCoolerOptionClick(targetType) {
+    const current = controller.state
+    const switching = current.phase === 'resetting' || current.phase === 'shuttingDown'
+    if (current.installing || switching || current.shutdownPrompt) return
+    if (targetType === current.coolerType) {
+      if (coolerGuidance) {
+        coolerGuidance = ''
+        lastCoreKey = ''
+        render(current)
+      }
+      return
+    }
+    if (current.mode !== 'explore' && current.installed.includes('cooler')) {
+      coolerGuidance = current.phase === 'running'
+        ? 'Sistem açıkken soğutucu değiştirilemez. Önce gücü kapatıp takılı soğutucuyu sök.'
+        : 'Soğutucu takılıyken değiştirilemez. Önce takılı soğutucuyu söküp yeni tipi seç.'
+      lastCoreKey = ''
+      if (current.phase !== 'running' && current.selectedId !== 'cooler') {
+        controller.selectPart('cooler')
+      } else {
+        render(controller.state)
+      }
+      return
+    }
+    coolerGuidance = ''
+    lastCoreKey = ''
+    controller.setCooler(targetType)
+  }
+
+  for (const btn of coolerButtons) {
+    btn.addEventListener('click', () => handleCoolerOptionClick(btn.dataset.coolerOption))
   }
 
   // Modüler Bento parça kartlarını oluştur
@@ -190,7 +244,7 @@ export function createLabUI(controller) {
     })
 
     bentoGrid.append(card)
-    shelfCards.set(id, { card, badge, name, spec })
+    shelfCards.set(id, { card, icon, badge, name, spec })
   }
 
   // Mod geçişleri
@@ -199,18 +253,20 @@ export function createLabUI(controller) {
       const targetMode = btn.dataset.mode
       if (controller.state.mode === targetMode) return
       resetNotice = false
+      coolerGuidance = ''
       lastCoreKey = ''
       controller.setMode(targetMode)
     })
   }
 
-  // Yeniden Başlat (Sıfırlama)
+  // Montajı Sıfırla
   resetBtn.addEventListener('click', () => {
     if (controller.state.installing) return
     assemblySeconds = 0
     warningDismissed = true
     postDismissed = false
     resetNotice = true
+    coolerGuidance = ''
     lastCoreKey = ''
     controller.reset()
     updateClockDisplay()
@@ -222,6 +278,9 @@ export function createLabUI(controller) {
     controller.setExploded(!controller.state.exploded)
   })
 
+  // Üst çubuk Ses Aç / Kapat kontrolü
+  muteToggle.addEventListener('click', () => controller.toggleMute())
+
   // Parça kartı ve raf aksiyonları
   partClose.addEventListener('click', () => {
     const prevId = controller.state.selectedId
@@ -231,11 +290,11 @@ export function createLabUI(controller) {
   partRearBtn.addEventListener('click', () => controller.setCamera('rear'))
   partFocusBtn.addEventListener('click', () => {
     const { selectedId, focusedId } = controller.state
+    if (!selectedId) return
     if (selectedId === focusedId) controller.resetCamera()
     else controller.focusPart(selectedId)
   })
   partRemoveBtn.addEventListener('click', () => controller.uninstall())
-  muteToggle.addEventListener('click', () => controller.toggleMute())
   partInstallBtn.addEventListener('click', () => controller.install())
   shelfInstallBtn.addEventListener('click', () => controller.install())
 
@@ -247,18 +306,38 @@ export function createLabUI(controller) {
     restoreFocus(shelfCards.get('motherboard')?.card)
   })
 
-  // Güç / POST Testi aksiyonları
+  // Güç / POST Testi, Reset ve Liquid Glass Kapatma Onayı aksiyonları
   postBtn.addEventListener('click', () => {
     resetNotice = false
     controller.triggerPower()
   })
 
-  systemResetBtn.addEventListener('click', () => controller.triggerReset())
-  byId('shutdown-confirm').addEventListener('click', () => controller.confirmShutdown(true))
-  byId('shutdown-cancel').addEventListener('click', () => controller.confirmShutdown(false))
+  systemResetBtn.addEventListener('click', () => {
+    resetNotice = false
+    controller.triggerReset()
+  })
+
+  shutdownConfirmBtn.addEventListener('click', () => {
+    controller.confirmShutdown(true)
+    restoreFocus(postBtn)
+  })
+
+  shutdownCancelBtn.addEventListener('click', () => {
+    controller.confirmShutdown(false)
+    restoreFocus(postBtn)
+  })
+
   shutdownDialog.addEventListener('cancel', event => {
     event.preventDefault()
     controller.confirmShutdown(false)
+    restoreFocus(postBtn)
+  })
+
+  shutdownDialog.addEventListener('click', event => {
+    if (event.target === shutdownDialog) {
+      controller.confirmShutdown(false)
+      restoreFocus(postBtn)
+    }
   })
 
   showReportBtn.addEventListener('click', () => {
@@ -293,7 +372,7 @@ export function createLabUI(controller) {
     else closePostOverlay()
   })
 
-  // Escape ile açık bilgi/uyarı/POST kartını klavyeden kapatma
+  // Klavye kısayolları (+, -, Home, M, Escape)
   function onKeyDown(event) {
     if (shutdownDialog.open || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '+' || event.key === '=') return controller.zoomIn()
@@ -321,6 +400,24 @@ export function createLabUI(controller) {
   }
   window.addEventListener('keydown', onKeyDown)
 
+  function syncCoolerControls(state, busy) {
+    const lockedByMount = state.mode !== 'explore' && state.installed.includes('cooler')
+    if (!lockedByMount && coolerGuidance) coolerGuidance = ''
+
+    for (const btn of coolerButtons) {
+      const active = btn.dataset.coolerOption === state.coolerType
+      btn.setAttribute('aria-pressed', String(active))
+      btn.disabled = busy
+      btn.dataset.locked = String(lockedByMount && !active)
+    }
+
+    const showHint = Boolean(coolerGuidance) && lockedByMount
+    shelfCoolerHint.hidden = !showHint
+    if (showHint) shelfCoolerHint.textContent = coolerGuidance
+    partCoolerHint.hidden = !showHint
+    if (showHint) partCoolerHint.textContent = coolerGuidance
+  }
+
   function renderPartCard(state) {
     const { selectedId, selectedPart, installed, mode, installing } = state
     if (!selectedId || !selectedPart) {
@@ -329,64 +426,83 @@ export function createLabUI(controller) {
     }
     const isInstalled = mode === 'explore' || isMounted(selectedId, installed)
     const isPort = Object.hasOwn(rearPorts, selectedId)
+    const isDetail = Boolean(selectedPart.detailOf)
     const isCooler = selectedId === 'cooler'
     const busy = Boolean(installing)
     const hasRearPorts = selectedPart.arkaBaglantilar.length > 0
 
-    partStatusBadge.textContent = isInstalled ? 'Takılı' : 'Montaja Hazır'
+    partStatusBadge.textContent = isDetail ? 'Yerleşik Bileşen' : isInstalled ? 'Takılı' : 'Montaja Hazır'
     partStatusBadge.dataset.tone = isInstalled ? 'accent' : 'support'
-    partCodeBadge.textContent = isCooler ? shelfCards.get('cooler').spec.textContent
-      : isPort ? 'Arka I/O' : partSpecs[selectedId] ?? 'Yonga seti'
-    partCardIcon.innerHTML = partIcons[selectedId] ?? partIcons[selectedPart.detailOf]
+    partCodeBadge.textContent = isCooler
+      ? (state.coolerType === 'air' ? 'Hava · Kule Fan' : 'Sıvı · 240 mm')
+      : partSpecs[selectedId] ?? (isPort ? 'Arka Bağlantı' : 'Anakart Bileşeni')
+
+    partCardIcon.innerHTML = isCooler && state.coolerType === 'aio'
+      ? partIcons.cooler_aio
+      : (partIcons[selectedId] ?? partIcons[selectedPart.detailOf] ?? '')
+
     partTitle.textContent = selectedPart.ad
     partSocket.textContent = selectedPart.yuva
     partDuty.textContent = selectedPart.gorev
 
-    // Arka bağlantı portları (I/O)
-    partPorts.parentElement.hidden = isPort
-    byId('part-deps-block').hidden = Boolean(selectedPart.detailOf)
+    // Soğutucu kartında Hava / Sıvı seçici bloğu
+    partCoolerBlock.hidden = !isCooler
+
+    // Arka bağlantı portları (yalnızca ana bileşenlerde gösterilir)
+    partPortsBlock.hidden = isDetail
     partPorts.replaceChildren()
-    if (hasRearPorts) {
-      for (const portName of selectedPart.arkaBaglantilar) {
-        const chip = document.createElement('span')
-        chip.className = 'port-chip'
-        chip.textContent = portName
-        partPorts.append(chip)
+    if (!isDetail) {
+      if (hasRearPorts) {
+        for (const portName of selectedPart.arkaBaglantilar) {
+          const chip = document.createElement('span')
+          chip.className = 'port-chip'
+          chip.textContent = portName
+          partPorts.append(chip)
+        }
+      } else {
+        const empty = document.createElement('span')
+        empty.className = 'port-empty'
+        empty.textContent = 'Doğrudan arka panel bağlantısı yok (kasa içi bileşen).'
+        partPorts.append(empty)
       }
-    } else {
-      const empty = document.createElement('span')
-      empty.className = 'port-empty'
-      empty.textContent = 'Doğrudan arka panel portu yok (kasa içi bağlantı).'
-      partPorts.append(empty)
     }
 
-    // Bağımlılık bilgisi
-    if (isCooler && mode === 'guided') {
-      partDeps.textContent = 'Önce işlemciyi tak ve yüzeyine termal macun uygula.'
-    } else if (selectedPart.bagimliliklar.length > 0) {
-      const names = selectedPart.bagimliliklar.map(dep => parts[dep].ad).join(' ve ')
-      partDeps.textContent = 'Önce ' + names + ' monte edilmelidir.'
+    // Bağımlılık veya bağlı olduğu ana bileşen bilgisi
+    partDepsBlock.hidden = false
+    if (isDetail) {
+      const ownerName = parts[selectedPart.detailOf]?.ad ?? 'Anakart'
+      partDepsLabel.textContent = 'Bulunduğu Bileşen'
+      partDeps.textContent = ownerName + ' üzerinde yer alır; ayrı bir montaj adımı değildir.'
     } else {
-      partDeps.textContent = 'Doğrudan kasa gövdesine yerleştirilir; ön koşul bileşen yoktur.'
+      partDepsLabel.textContent = 'Montaj Ön Koşulu'
+      if (isCooler && mode === 'guided') {
+        partDeps.textContent = 'Önce işlemciyi tak ve yüzeyine termal macun uygula.'
+      } else if (selectedPart.bagimliliklar.length > 0) {
+        const names = selectedPart.bagimliliklar.map(dep => parts[dep].ad).join(' ve ')
+        partDeps.textContent = 'Önce ' + names + ' monte edilmelidir.'
+      } else {
+        partDeps.textContent = 'Doğrudan kasa gövdesine yerleştirilir; ön koşul bileşen yoktur.'
+      }
     }
 
-    // Montaj ipucu (Serbest modda gizlenir)
-    partTip.textContent = mode === 'free'
+    // Montaj / bağlantı ipucu
+    partTipLabel.textContent = isPort ? 'Bağlantı İpucu' : isDetail ? 'Teknik İpucu' : 'Montaj İpucu'
+    partTip.textContent = mode === 'free' && !isDetail
       ? 'Serbest Montaj modunda yönlendirme ipuçları devre dışıdır.'
       : selectedPart.montajIpucu
 
     const canMountNow = mode !== 'explore' && !isInstalled
-    partFocusBtn.hidden = mode !== 'explore' || !selectedPart.detailOf
-    partFocusBtn.textContent = state.focusedId === selectedId ? 'Genel Görünüme Dön' : 'Yakından İncele'
+    const showFocus = mode === 'explore'
+    const isFocused = state.focusedId === selectedId
+    partFocusBtn.hidden = !showFocus
+    partFocusBtn.disabled = busy
+    partFocusLabel.textContent = isFocused ? 'Kamerayı Sıfırla' : 'Yakınlaş'
+
     partRemoveBtn.hidden = mode === 'explore' || !installed.includes(selectedId)
+    partRemoveBtn.disabled = busy
     partRemoveBtn.textContent = selectedId === 'thermal_paste' ? 'Macunu Temizle' : 'Parçayı Sök'
+
     const showRearShortcut = hasRearPorts && isInstalled && !isPort
-    coolerSwitch.hidden = !isCooler
-    coolerSwitch.disabled = busy
-    if (isCooler) {
-      const other = state.coolerType === 'air' ? coolers.aio : coolers.air
-      coolerSwitch.textContent = other.ad + ' seç'
-    }
     partInstallBtn.hidden = !canMountNow
     partInstallBtn.disabled = busy
     partInstallBtn.textContent = selectedId === 'thermal_paste'
@@ -395,7 +511,7 @@ export function createLabUI(controller) {
 
     partRearBtn.hidden = !showRearShortcut
     partRearBtn.disabled = busy
-    partCardCta.hidden = !(canMountNow || showRearShortcut || isCooler || !partFocusBtn.hidden || !partRemoveBtn.hidden)
+    partCardCta.hidden = !(canMountNow || showRearShortcut || showFocus || !partRemoveBtn.hidden)
   }
 
   function renderWarningCard(state, showWarning) {
@@ -502,13 +618,15 @@ export function createLabUI(controller) {
       nextText = partData(installing, state.coolerType).ad + ' yuvaya yerleştiriliyor…'
     } else if (hoveredPart) {
       nextText = hoveredPart.ad + ' · İncelemek için dokun'
+    } else if (coolerGuidance && mode !== 'explore' && installed.includes('cooler')) {
+      nextText = coolerGuidance
     } else if (feedback?.ok && feedback.message && !post) {
       nextText = feedback.message
     } else if (resetNotice && mode !== 'explore' && installed.length === 0) {
       nextText = 'Montaj sıfırlandı · Bileşen Rafı’ndan yeni kuruluma başlayabilirsin.'
     } else if (mode === 'explore') {
       nextText = exploded
-        ? 'Patlatılmış görünüm aktif · Bir bileşene dokunarak görevini ve arka portlarını incele.'
+        ? 'Patlatılmış görünüm aktif · Bir bileşene dokunarak görevini ve bağlantılarını incele.'
         : 'Kasa üzerindeki veya Bileşen Rafı’ndaki bir parçaya dokunarak teknik detaylarını aç.'
     } else if (installed.length === totalParts) {
       nextText = 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
@@ -528,11 +646,13 @@ export function createLabUI(controller) {
       camera, doorOpen, exploded, feedback, post,
     } = state
 
-    if (state.shutdownPrompt && !shutdownDialog.open) {
-      byId('shutdown-question').textContent = state.shutdownPrompt
-      shutdownDialog.hidden = false
-      shutdownDialog.showModal()
-    } else if (!state.shutdownPrompt && shutdownDialog.open) {
+    if (state.shutdownPrompt) {
+      shutdownQuestionEl.textContent = state.shutdownPrompt
+      if (!shutdownDialog.open) {
+        shutdownDialog.hidden = false
+        shutdownDialog.showModal()
+      }
+    } else if (shutdownDialog.open) {
       shutdownDialog.close()
       shutdownDialog.hidden = true
     }
@@ -540,6 +660,10 @@ export function createLabUI(controller) {
     if (installed.length > 0 || selectedId || post || installing) {
       resetNotice = false
     }
+    if (mode === 'explore' || !installed.includes('cooler')) {
+      coolerGuidance = ''
+    }
+
     const postChanged = post !== lastPostRef
     const feedbackChanged = feedback !== lastFeedbackRef
     if (postChanged) {
@@ -555,21 +679,31 @@ export function createLabUI(controller) {
     }
     lastSelectedId = selectedId
 
+    const hasStorage = Boolean(
+      post?.hasStorage ?? (installed.includes('ssd') || installed.includes('sata_hdd')),
+    )
+
     // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
     const coreKey = [
       mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
-      camera ?? '', state.focusedId, state.muted, doorOpen, exploded, state.coolerType, postDismissed, warningDismissed, resetNotice,
+      camera ?? '', state.focusedId ?? '', state.muted, doorOpen, exploded,
+      state.coolerType, hasStorage, coolerGuidance, postDismissed, warningDismissed, resetNotice,
     ].join('|')
     if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {
       renderStageCue(state, lastAnyCardOpen)
       return
     }
     lastCoreKey = coreKey
+
+    // Üst çubuk Ses Aç / Kapat butonu
     muteToggle.setAttribute('aria-pressed', String(state.muted))
-    muteToggle.title = state.muted ? 'Sesi aç (M)' : 'Sessize al (M)'
-    byId('sound-waves').setAttribute('d', state.muted
-      ? 'M16 9l6 6m0-6-6 6'
-      : 'M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14')
+    muteToggle.dataset.muted = String(state.muted)
+    muteLabel.textContent = state.muted ? 'Sesi Aç' : 'Sesi Kapat'
+    muteToggle.setAttribute('aria-label', state.muted ? 'Sesi aç (M)' : 'Sesi kapat (M)')
+    muteToggle.title = state.muted ? 'Ses kapalı · Sesi açmak için tıkla (M)' : 'Ses açık · Sessize almak için tıkla (M)'
+    soundWaves.setAttribute('d', state.muted
+      ? 'M16 9l5 6m0-6-5 6'
+      : 'M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13')
 
     const switching = phase === 'resetting' || phase === 'shuttingDown'
     const busy = switching || Boolean(installing)
@@ -615,10 +749,13 @@ export function createLabUI(controller) {
     resetBtn.hidden = mode === 'explore'
     resetBtn.disabled = busy
 
-    // Kamera düğmeleri
+    // Kamera düğmeleri ve yakınlaştırma kontrolleri
     for (const [id, btn] of cameraButtons) {
       btn.setAttribute('aria-pressed', String(camera === id))
     }
+    camZoomIn.disabled = Boolean(installing)
+    camZoomOut.disabled = Boolean(installing)
+    camResetBtn.disabled = Boolean(installing)
 
     // Yan Cam ve Patlatılmış Görünüm anahtarları
     doorSwitch.setAttribute('aria-checked', String(doorOpen))
@@ -631,12 +768,15 @@ export function createLabUI(controller) {
       ? 'Patlatılmış görünüm yalnızca Keşif modunda kullanılır'
       : 'Tüm parçaları eksenleri boyunca dışarı aç'
 
+    // Soğutucu seçici durumu ve yönlendirme mesajı
+    syncCoolerControls(state, busy)
+
     // Bento parça rafı
     shelfBadge.textContent = installedCount + ' / ' + totalParts + ' Takılı'
     shelfBadge.dataset.tone = installedCount === totalParts ? 'accent' : 'neutral'
 
     if (mode === 'explore') {
-      bentoSubtitle.textContent = 'Ayrıntıya çift tıkla. + / − ile yakınlaştır veya uzaklaştır. Home ile geri dön.'
+      bentoSubtitle.textContent = 'Parçalara dokunarak incele; + / − ile yakınlaş, Sıfırla ile genel açıya dön.'
     } else if (mode === 'guided') {
       bentoSubtitle.textContent = 'Hazır bileşeni seçip parlayan yuvaya veya ikinci kez karta dokun.'
     } else {
@@ -644,8 +784,10 @@ export function createLabUI(controller) {
     }
 
     const coolingCard = shelfCards.get('cooler')
-    coolingCard.name.textContent = state.coolerType === 'air' ? coolers.air.ad : 'Sıvı Soğutma'
-    coolingCard.spec.textContent = state.coolerType === 'air' ? partSpecs.cooler : 'AIO · 240 mm'
+    coolingCard.icon.innerHTML = state.coolerType === 'aio' ? partIcons.cooler_aio : partIcons.cooler
+    coolingCard.name.textContent = state.coolerType === 'air' ? coolers.air.ad : 'Sıvı Soğutma (AIO)'
+    coolingCard.spec.textContent = state.coolerType === 'air' ? partSpecs.cooler : 'Sıvı · 240 mm'
+
     for (const [id, { card, badge }] of shelfCards) {
       const isInstalled = installed.includes(id)
       const isSelected = selectedId === id
@@ -682,14 +824,41 @@ export function createLabUI(controller) {
       shelfInstallBtn.disabled = busy
     }
 
-    // Güç / POST düğmeleri
+    // Ön Panel Power LED & HDD LED anlık durum göstergeleri
+    if (phase === 'running') {
+      powerLedPill.dataset.state = 'on'
+      powerLedState.textContent = 'Açık'
+    } else if (phase === 'shuttingDown') {
+      powerLedPill.dataset.state = 'fading'
+      powerLedState.textContent = 'Kapanıyor'
+    } else if (phase === 'resetting') {
+      powerLedPill.dataset.state = 'off'
+      powerLedState.textContent = 'Kesildi'
+    } else {
+      powerLedPill.dataset.state = 'off'
+      powerLedState.textContent = 'Kapalı'
+    }
+
+    if (phase === 'running' && hasStorage) {
+      hddLedPill.dataset.state = 'active'
+      hddLedState.textContent = 'Etkin'
+    } else if (phase === 'running') {
+      hddLedPill.dataset.state = 'idle'
+      hddLedState.textContent = 'Disk Yok'
+    } else {
+      hddLedPill.dataset.state = 'off'
+      hddLedState.textContent = 'Kapalı'
+    }
+
+    // Güç / POST ve Reset düğmeleri
     postBtn.disabled = busy
     postBtn.dataset.running = String(phase === 'running')
     postBtn.dataset.fault = String(phase === 'fault')
     postBtnText.textContent = phase === 'running' ? 'Gücü Kapat'
       : phase === 'fault' ? 'POST Testini Yenile' : 'Güç / POST Testi'
-    systemResetBtn.hidden = phase !== 'running'
+
     systemResetBtn.disabled = busy
+    systemResetBtn.dataset.active = String(phase === 'running')
     showReportBtn.hidden = !(post && postDismissed)
 
     // Liquid Glass kartların öncelik ve görünürlük yönetimi
