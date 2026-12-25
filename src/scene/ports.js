@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { box, disc, group, label, m, mesh, ring, screw } from './geometry.js'
+import { box, disc, group, label, m, mesh, ring, mountingScrews } from './geometry.js'
 import { grille } from './grille.js'
 
 const plastic = color => new THREE.MeshStandardMaterial({ color, roughness: 0.66 })
@@ -51,6 +51,15 @@ function video(panel, x, y, type) {
   label(panel, type, 6.5, x, y - 9.3, 1)
 }
 
+function indicator(strip, name, y, color, caption) {
+  const lens = new THREE.MeshStandardMaterial({
+    color: 0x26303b, roughness: 0.3, emissive: color, emissiveIntensity: 0,
+  })
+  disc(strip, m.trim, 4.1, 1, -24, y, 0.5)
+  disc(strip, lens, 3, 1.6, -24, y, 0.8).name = name
+  label(strip, caption, 5, -12, y, 0.25)
+}
+
 export function topIO(top) {
   const strip = group(top, 'top-io', 174, 0, 1)
   strip.rotation.z = Math.PI / 2
@@ -61,10 +70,18 @@ export function topIO(top) {
   ring(button, m.halo, 10, 1, 0, 0, 1.9)
   mesh(button, new THREE.RingGeometry(3.5, 4.3, 36, 1, 2.14, 5.14), m.white, 0, 0, 2.1)
   box(button, m.white, 1, 5, 0.4, 0, 3, 2.1)
-  usbA(strip, -31, 0)
-  usbA(strip, -4, 0)
-  usbC(strip, 28, 0)
-  audioJack(strip, 64, 0, m.silver)
+  const reset = group(strip, 'reset-button', -43, 0, 0)
+  disc(reset, m.trim, 9, 1.6, 0, 0, 0.7)
+  disc(reset, m.graphite, 7.5, 1.4, 0, 0, 1.2)
+  mesh(reset, new THREE.RingGeometry(3.1, 3.9, 28, 1, 2.85, 5.65), m.white, 0, 0, 2)
+  disc(reset, m.white, 1.9, 0.3, -3.2, 2, 2, 3).rotation.z = Math.PI
+  label(reset, 'RESET', 4.5, 0, -12, 0.25)
+  indicator(strip, 'power-led', 7, 0x83caff, 'PWR')
+  indicator(strip, 'hdd-led', -7, 0xff5815, 'HDD')
+  usbA(strip, 10, 0)
+  usbA(strip, 33, 0)
+  usbC(strip, 54, 0)
+  audioJack(strip, 74, 0, m.silver)
 }
 
 // Arka yüzde yerel yatay eksen dünya +Z, dış normal -X.
@@ -82,9 +99,9 @@ export function motherboardIO(board) {
   const plate = group(io, 'ports', 0, 0, 1)
   const usb = group(plate, 'usb_a')
   for (const x of [-11, 11]) {
-    usbA(usb, x, 66, m.graphite)
-    usbA(usb, x, 16)
-    usbA(usb, x, 5)
+    for (const y of [66, 16, 5]) {
+      usbA(group(usb, 'port-instance', x, y), 0, 0, y === 66 ? m.graphite : blue)
+    }
   }
   video(group(plate, 'motherboard_hdmi'), -11, 43, 'HDMI')
   video(group(plate, 'motherboard_dp'), 11, 43, 'DP')
@@ -105,16 +122,16 @@ export function gpuIO(gpu) {
   box(plate, m.dark, 116, 20, 1, 0, 7, 0)
   video(group(plate, 'gpu_hdmi'), -42, 10, 'HDMI')
   const dp = group(plate, 'gpu_dp')
-  for (const x of [-14, 14, 42]) video(dp, x, 10, 'DP')
+  for (const x of [-14, 14, 42]) video(group(dp, 'port-instance', x, 10), 0, 0, 'DP')
   grille(plate, 116, 12, 0, -12, 0.4, 4, 'hex')
-  for (const x of [-65, 65]) screw(plate, x, 0, 0.8)
+  mountingScrews(plate, [-65, 65].map(x => [x, 0, 0.8]))
 }
 
 export function psuIO(psu) {
   const plate = rearFace(psu, 'psu-io', -171, 19)
   box(plate, m.frame, 150, 86, 5, 0, 0, -2.5, 2)
   grille(plate, 90, 65, -19, 0, 0.4, 5.5, 'hex')
-  for (const x of [-68, 68]) for (const y of [-36, 36]) screw(plate, x, y, 1)
+  mountingScrews(plate, [-68, 68].flatMap(x => [-36, 36].map(y => [x, y, 1])))
   box(plate, m.dark, 25, 20, 4, 49, 19, 2, 1.8)
   box(plate, m.graphite, 21, 16, 3, 49, 19, 4, 1).rotation.y = 0.11
   label(plate, 'I', 7, 43, 19, 6.6)

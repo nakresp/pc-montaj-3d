@@ -15,7 +15,7 @@ const { createController } = await import('../src/controller.js')
 const { createComputer } = await import('../src/scene/components.js')
 const { explodedView } = await import('../src/scene/explode.js')
 
-function lab() {
+function lab(reduced = true) {
   const canvas = Object.assign(new EventTarget(), {
     ownerDocument: new EventTarget(), style: {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }),
@@ -24,10 +24,10 @@ function lab() {
   const camera = new PerspectiveCamera(28, 1, 1, 6000)
   camera.position.z = 1000
   const computer = createComputer(new Scene())
-  const runtime = createController(computer, camera, canvas, { matches: true })
+  const runtime = createController(computer, camera, canvas, { matches: reduced })
   runtime.resize(1000, 800, 800)
-  function frame() {
-    runtime.update(1 / 60)
+  function frame(delta = 1 / 60) {
+    runtime.update(delta)
     computer.pc.updateMatrixWorld()
     camera.updateMatrixWorld()
   }
@@ -42,12 +42,95 @@ function lab() {
     }
     return runtime.api.state.selectedId
   }
-  return { ...computer, api: runtime.api, frame, click }
+  return { ...computer, api: runtime.api, camera, canvas, frame, click }
 }
 
-test('Keşif ayrıntıları dokuz montaj adımından ayrıdır ve gerçek yüzeylerinden seçilir', () => {
+test('Odak parça merkezini izler, yakınlaştırma kasaya girmez ve hazır açılar geri döner', () => {
+  const { api, camera, pc, frame } = lab(false)
+  frame(1)
+  const initial = camera.position.clone()
+  const center = new Box3().setFromObject(pc.getObjectByName('bios_chip')).getCenter(new Vector3())
+  const distance = () => camera.position.distanceTo(center) / camera.zoom
+  assert.ok(api.focusPart('bios_chip'))
+  frame(0.4)
+  const halfway = distance()
+  frame(0.4)
+  assert.ok(halfway < initial.distanceTo(center) && halfway > distance())
+  const projected = center.clone().project(camera)
+  assert.ok(Math.hypot(projected.x, projected.y) < 1e-6)
+  assert.equal(api.state.focusedId, 'bios_chip')
+  const focused = distance()
+  for (let i = 0; i < 40; i++) api.zoomIn()
+  frame(0.3)
+  assert.ok(distance() < focused && distance() >= 36 - 1e-6)
+  assert.ok(camera.position.z > new Box3().setFromObject(pc).max.z)
+  for (let i = 0; i < 40; i++) api.zoomOut()
+  frame(0.3)
+  assert.ok(distance() > focused && distance() <= 4500 + 1e-6)
+  api.setCamera('rear')
+  frame(1)
+  assert.equal(api.state.focusedId, null)
+  assert.equal(api.state.camera, 'rear')
+  api.resetCamera()
+  frame(1)
+  assert.ok(camera.position.distanceTo(initial) < 1e-6)
+  assert.equal(camera.zoom, 1)
+  api.setMode('free')
+  assert.equal(api.focusPart('bios_chip'), false)
+})
+
+test('Çift tıklama Keşifte işaret edilen USB-A yuvasını merkezler', () => {
+  const { api, camera, canvas, frame } = lab()
+  const socket = new Vector3(-219, 122, -46)
+  for (const mode of ['explore', 'guided']) {
+    api.setMode(mode)
+    api.reset({ assembled: true })
+    api.setCamera('rear')
+    frame()
+    const point = socket.clone().project(camera)
+    canvas.dispatchEvent(Object.assign(new Event('dblclick'), {
+      button: 0, clientX: (1 + point.x) * 500, clientY: (1 - point.y) * 400,
+    }))
+    frame()
+    assert.equal(api.state.focusedId, mode === 'explore' ? 'usb_a' : null)
+    if (mode === 'explore') {
+      const centered = socket.clone().project(camera)
+      assert.ok(Math.hypot(centered.x, centered.y) < 1e-6)
+    }
+  }
+})
+
+test('Montaj vidaları yerleşme anında görünür, parçayla taşınır ve sökülünce gizlenir', async () => {
+  const { api, components, frame } = lab(false)
+  const ids = ['motherboard', 'psu', 'ssd', 'gpu', 'sata_hdd']
+  const screws = id => components[id].getObjectByName('mounting-screws')
+  const local = id => components[id].worldToLocal(screws(id).getWorldPosition(new Vector3()))
+  api.setMode('free')
+  for (const id of ids) {
+    assert.equal(screws(id).visible, false)
+    const done = api.install(id)
+    frame(0.41)
+    assert.equal(screws(id).visible, false)
+    frame(0.42)
+    assert.ok((await done).ok)
+    assert.equal(screws(id).visible, true)
+  }
+  const offsets = ids.map(local)
+  api.setMode('explore')
+  api.setExploded(true)
+  frame(2)
+  ids.forEach((id, i) => assert.ok(local(id).distanceTo(offsets[i]) < 1e-6))
+  api.setMode('free')
+  assert.equal(api.uninstall('motherboard').ok, false)
+  for (const id of ids.reverse()) {
+    assert.ok(api.uninstall(id).ok)
+    assert.equal(screws(id).visible, false)
+  }
+})
+
+test('Keşif ayrıntıları on bir montaj adımından ayrıdır ve gerçek yüzeylerinden seçilir', () => {
   const { api, click, components } = lab()
-  assert.equal(assemblyIds.length, 9)
+  assert.equal(assemblyIds.length, 11)
   api.setCamera('board')
   assert.equal(click(-48, 55, -59), 'northbridge')
   assert.equal(click(11, 17, -59), 'southbridge')
@@ -167,5 +250,131 @@ test('HDD iki kadrajda da açılıp kapanırken diğer bileşenlere çarpmaz', (
     for (const [id, position] of Object.entries(mounts)) {
       assert.deepEqual(components[id].position.toArray(), position)
     }
+  }
+})
+
+test('F_PANEL kartla birlikte taşınır, etiketi ve pinleri Keşifte seçilir', () => {
+  const { api, components, click, frame } = lab()
+  const header = components.motherboard.getObjectByName('f_panel')
+  assert.ok(header)
+  for (const exploded of [false, true]) {
+    api.setExploded(exploded)
+    frame()
+    api.setCamera('board')
+    frame()
+    for (const [y, z] of [[0, 3], [-11, 1], [-3.2, 11]]) {
+      const point = header.localToWorld(new Vector3(0, y, z))
+      assert.equal(click(...point.toArray()), 'f_panel')
+      assert.ok(header.children.some(mesh => mesh.material.emissive?.getHex() === 0x108d78))
+    }
+  }
+})
+
+test('Macun ve HDD bağımsız yerleşir ve modlar arasında korunur', async () => {
+  const { api, components, click, frame } = lab()
+  api.setMode('guided')
+  for (const id of ['motherboard', 'cpu', 'psu']) {
+    const result = api.install(id)
+    frame()
+    assert.ok((await result).ok)
+  }
+  assert.equal(components.thermal_paste.visible, false)
+  assert.equal(components.sata_hdd.visible, false)
+  for (const [id, x, y, z] of [['thermal_paste', -93, 125, -58.5], ['sata_hdd', 93, -170, 96]]) {
+    assert.ok(api.selectPart(id).ok)
+    click(x, y, z)
+    assert.equal(api.state.installing, id)
+    frame()
+    assert.ok(api.state.installed.includes(id))
+    assert.equal(components[id].visible, true)
+    assert.deepEqual(components[id].position.toArray(), mounts[id])
+  }
+  api.setMode('explore')
+  api.setMode('free')
+  assert.equal(components.sata_hdd.visible, true)
+  assert.equal(components.thermal_paste.visible, true)
+  api.reset()
+  assert.equal(components.sata_hdd.visible, false)
+  assert.equal(components.thermal_paste.visible, false)
+})
+
+test('Fiziksel güç ve Reset düğmeleri, onay iptali, yumuşak duruş ve yeniden POST', () => {
+  const { api, pc, click, frame } = lab(false)
+  const fan = pc.getObjectByName('cpu-fan').getObjectByName('rotor')
+  const power = pc.getObjectByName('power-led').material
+  const disk = pc.getObjectByName('hdd-led').material
+  const press = name => click(...pc.getObjectByName(name).localToWorld(new Vector3(0, 0, 2)).toArray())
+  api.setCamera('front')
+  frame(1)
+  press('reset-button')
+  assert.equal(api.state.feedback.message, 'Sistem kapalıyken Reset düğmesi çalışmaz.')
+  assert.equal(power.emissiveIntensity, 0)
+  press('power-button')
+  assert.equal(api.state.phase, 'running')
+  const full = power.emissiveIntensity
+  assert.ok(full > 0 && disk.emissiveIntensity > 0)
+  frame(0.13)
+  assert.equal(disk.emissiveIntensity, 0)
+  frame(0.13)
+  assert.ok(disk.emissiveIntensity > 0)
+  assert.equal(power.emissiveIntensity, full)
+  press('power-button')
+  assert.equal(api.state.shutdownPrompt, 'Sistem şu an çalışıyor. Bilgisayarı kapatmak istiyor musun?')
+  assert.equal(api.state.phase, 'running')
+  api.confirmShutdown(false)
+  assert.equal(api.state.shutdownPrompt, null)
+  const original = api.state.post
+  press('reset-button')
+  assert.equal(api.state.phase, 'resetting')
+  assert.equal(api.state.post, null)
+  assert.equal(power.emissiveIntensity, 0)
+  assert.equal(disk.emissiveIntensity, 0)
+  frame(0.5)
+  assert.equal(api.state.phase, 'running')
+  assert.notEqual(api.state.post, original)
+  assert.deepEqual(api.state.installed, assemblyIds)
+  assert.ok(api.triggerPower().requiresConfirmation)
+  api.confirmShutdown(true)
+  assert.equal(api.state.phase, 'shuttingDown')
+  const start = fan.rotation.z
+  frame(0.2)
+  const mid = fan.rotation.z
+  assert.ok(power.emissiveIntensity > 0 && power.emissiveIntensity < full)
+  frame(0.2)
+  assert.ok(start - mid > mid - fan.rotation.z && mid > fan.rotation.z)
+  frame(0.6)
+  assert.equal(api.state.phase, 'exploring')
+  assert.equal(power.emissiveIntensity, 0)
+  assert.equal(disk.emissiveIntensity, 0)
+  const stopped = fan.rotation.z
+  frame()
+  assert.equal(fan.rotation.z, stopped)
+  api.triggerPower()
+  api.triggerReset()
+  api.setMode('guided')
+  frame(1)
+  assert.equal(api.state.post, null)
+  assert.equal(api.state.phase, 'assembling')
+})
+
+test('Depolamasız POST disk LED’ini yakmaz, her iki disk de etkinlik üretir', async () => {
+  const { api, frame, pc } = lab()
+  const disk = pc.getObjectByName('hdd-led').material
+  api.setMode('free')
+  for (const drive of [null, 'ssd', 'sata_hdd']) {
+    api.reset()
+    for (const id of ['motherboard', 'psu', 'cpu', 'cooler', 'ram1', 'power', drive].filter(Boolean)) {
+      const result = api.install(id)
+      frame()
+      assert.ok((await result).ok)
+    }
+    assert.ok(api.triggerPower().ok)
+    const values = new Set()
+    for (let i = 0; i < 300; i++) {
+      frame()
+      if (i > 90) values.add(disk.emissiveIntensity)
+    }
+    assert.ok(values.has(0))
+    assert.equal(values.size, drive ? 2 : 1)
   }
 })

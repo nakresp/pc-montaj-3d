@@ -9,6 +9,8 @@ const sockets = {
   motherboard: [[...mounts.motherboard, 244, 305]],
   psu: [[-126, -171, 94, 155, 86]],
   cpu: [[...mounts.cpu, 50, 50]],
+  thermal_paste: [[-93, 125, -58.5, 34, 34]],
+  sata_hdd: [[93, -170, 96, 102, 32]],
   cooler: [[-93, 125, -57, 85, 85]],
   ram1: [[mounts.ram1[0], 121, -55, 13, 145]],
   ram2: [[mounts.ram2[0], 121, -55, 13, 145]],
@@ -44,7 +46,14 @@ export function assemblyScene({ pc, components }, reduced) {
     [id, slots.map(slot => socketSurface(targets, slot))],
   ))
   const fadeShroud = coverFade(pc.getObjectByName('shroud'))
+  const screws = new Map()
+  for (const [id, part] of Object.entries(components)) {
+    const heads = part.getObjectByName('mounting-screws')
+    if (heads) screws.set(id, heads)
+  }
   const rotors = pc.getObjectsByProperty('name', 'rotor')
+  const powerLed = pc.getObjectByName('power-led').material
+  const hddLed = pc.getObjectByName('hdd-led').material
   let spinning = []
   function refreshFans() {
     spinning = []
@@ -61,19 +70,55 @@ export function assemblyScene({ pc, components }, reduced) {
   let active = []
   let guided = false
   let powered = false
+  let level = 0
+  let hasStorage = false
+  let diskLight = false
+  let sincePost = 0
+  let nextBlink = 0
+  let coolerLifted = false
   let time = 0
   let snap
   let shading
   let opacity = 1
 
-  function power(on) {
+  function setPowerLevel(value) {
+    level = value
+    m.halo.emissiveIntensity = 1.6 * level
+    m.status.emissiveIntensity = 2 * level
+    powerLed.emissiveIntensity = 2.4 * level
+    hddLed.emissiveIntensity = diskLight ? 2.8 * level : 0
+  }
+
+  function power(on, storage = false) {
     powered = on
     if (on) refreshFans()
-    m.halo.emissiveIntensity = on ? 1.6 : 0
-    m.status.emissiveIntensity = on ? 2 : 0
+    hasStorage = on && storage
+    diskLight = hasStorage
+    sincePost = 0
+    nextBlink = reduced.matches ? 0.5 : 0.12
+    setPowerLevel(on ? 1 : 0)
+  }
+
+  function activity(delta) {
+    // POST taraması hızlıdır. Sonrasında yalnızca durum değişirken yeni süre seçilir.
+    sincePost += delta
+    if (sincePost < nextBlink) return
+    diskLight = !diskLight
+    const scanning = sincePost < 1.2
+    const interval = scanning ? 0.12 : diskLight ? 0.1 + Math.random() * 0.14 : 0.3 + Math.random() * 1.4
+    nextBlink = sincePost + (reduced.matches ? Math.max(0.5, interval) : interval)
+    hddLed.emissiveIntensity = diskLight ? 2.8 : 0
   }
 
   function target(id, showHint = false, revealPsu = id === 'psu') {
+    // Serbest modda macun sonradan uygulanırsa CPU yüzeyini erişilebilir tut.
+    if (id === 'thermal_paste' && components.cooler.visible) {
+      components.cooler.visible = false
+      coolerLifted = true
+    } else if (id !== 'thermal_paste' && coolerLifted) {
+      components.cooler.visible = true
+      coolerLifted = false
+    }
     active = surfaces[id] ?? []
     guided = showHint
     for (const list of Object.values(surfaces)) {
@@ -90,19 +135,19 @@ export function assemblyScene({ pc, components }, reduced) {
     })
   }
 
-  function sync(installed, mode) {
+  function sync(installed) {
     snap = null
     shading = null
     opacity = 1
     fadeShroud(1)
     target(null)
     power(false)
+    components.thermal_paste.scale.setScalar(1)
     for (const [id, part] of Object.entries(components)) {
       part.visible = installed.includes(id)
+      if (screws.has(id)) screws.get(id).visible = part.visible
       part.position.fromArray(mounts[id] ?? [0, 0, 0])
     }
-    components.thermal_paste.visible = components.cpu.visible
-    components.sata_hdd.visible = mode === 'explore'
     for (const rotor of rotors) rotor.rotation.z = 0
   }
 
@@ -111,13 +156,14 @@ export function assemblyScene({ pc, components }, reduced) {
     target(id, false)
     const part = components[id]
     const z = mounts[id]?.[2] ?? 0
-    const lift = { motherboard: 40, gpu: 86, psu: 74 }[id] ?? 58
+    const lift = { motherboard: 40, gpu: 86, psu: 74, sata_hdd: 120, thermal_paste: 0 }[id] ?? 58
+    const heads = screws.get(id)
+    if (heads) heads.visible = false
     part.visible = true
-    if (id === 'cpu') components.thermal_paste.visible = true
     snap = transition(reduced.matches ? 0 : 0.82, t => {
-      const offset = (1 - t) * lift
-      part.position.z = z + offset
-      if (id === 'cpu') components.thermal_paste.position.z = mounts.thermal_paste[2] + offset
+      part.position.z = z + (1 - t) * lift
+      if (heads && t === 1) heads.visible = true
+      if (id === 'thermal_paste') part.scale.set(0.1 + t * 0.9, 0.1 + t * 0.9, 1)
     })
     snap(0)
   }
@@ -125,7 +171,8 @@ export function assemblyScene({ pc, components }, reduced) {
   function update(delta, spreading) {
     time += delta
     if (powered) {
-      for (const rotor of spinning) rotor.rotation.z -= delta * (reduced.matches ? 1 : 13)
+      for (const rotor of spinning) rotor.rotation.z -= delta * (reduced.matches ? 1 : 13) * level
+      if (hasStorage && level === 1) activity(delta)
     }
     if (guided) {
       const intensity = reduced.matches ? 1 : 0.8 + 0.19 * Math.sin(time * 4)
@@ -137,5 +184,5 @@ export function assemblyScene({ pc, components }, reduced) {
     if (snap && !snap(delta)) snap = null
     return moving
   }
-  return { target, sync, insert, power, setCooler, update, get inserting() { return Boolean(snap) } }
+  return { target, sync, insert, power, setPowerLevel, setCooler, update, get inserting() { return Boolean(snap) } }
 }

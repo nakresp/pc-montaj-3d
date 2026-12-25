@@ -70,6 +70,7 @@ export const partIcons = {
 }
 
 export const partSpecs = {
+  f_panel: 'F_PANEL · 9 pin',
   cmos_battery: 'CR2032 · 3 V',
   bios_chip: 'Flash ROM · SOIC-8',
   thermal_paste: 'Isı iletimi',

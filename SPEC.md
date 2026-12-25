@@ -48,3 +48,10 @@
 - Termal macun CPU yüzeyinde, 3,5 inç SATA HDD alt ön yuvadadır. Keşifte iki parça da patlatılmış görünümde ayrılır.
 - `controller.setCooler('air' | 'aio')` aynı `cooler` kimliğinde kule tipi veya 240 mm sıvı soğutmayı seçer. `controller.state.coolerType` seçimi bildirir. Başarılı POST seçili soğutmanın fanlarını döndürür.
 - V1'in dokuz montaj adımı ve POST koşulları korunur. Bu adımda macun sürme ve HDD montajı ayrı kullanıcı işlemleri değildir.
+
+## V2 Adım 2 — Montaj ve ön panel
+- Raf 11 adıma çıkar. Termal macun için CPU gerekir. Rehberli modda her iki soğutucu için de macun zorunludur. Serbest modda macunsuz soğutucu POST sırasında aşırı ısınma uyarısı verir.
+- SATA HDD için anakart ve PSU gerekir. M.2 SSD veya SATA HDD depolama koşulunu karşılar. İkisi de yoksa POST önyükleme uyarısı verir.
+- Anakarttaki dokuz pinli F_PANEL keşif ayrıntısıdır. Üst panelde Güç, Reset, sabit güç ışığı ve depolama etkinlik ışığı bulunur.
+- `triggerPower()` kapalıyken POST başlatır, açıkken `state.shutdownPrompt` üzerinden onay ister. `confirmShutdown(true)` yumuşak kapanışı başlatır, `confirmShutdown(false)` iptal eder.
+- `triggerReset()` yalnızca çalışan sistemi kısa güç kesintisiyle yeniden başlatır. Montaj korunur. `reset()` montaj oturumunu sıfırlar.

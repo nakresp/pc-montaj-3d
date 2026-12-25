@@ -4,6 +4,7 @@ const modes = ['explore', 'guided', 'free']
 
 const reasons = {
   cpu: 'İşlemci soketi anakart üzerindedir. Önce anakartı tak.',
+  thermal_paste: 'Termal macun işlemcinin yüzeyine uygulanır. Önce işlemciyi tak.',
   cooler: 'Soğutucunun tabanı işlemciye temas etmeli. Önce işlemciyi tak.',
   ram1: 'Bellek yuvaları anakart üzerindedir. Önce anakartı tak.',
   ram2: 'Bellek yuvaları anakart üzerindedir. Önce anakartı tak.',
@@ -14,21 +15,25 @@ const reasons = {
 function diagnose(installed) {
   const errors = []
   const warnings = []
+  const hasStorage = installed.has('ssd') || installed.has('sata_hdd')
   if (!installed.has('psu')) errors.push('Güç kaynağı yok. Sisteme enerji verilemiyor.')
   if (!installed.has('motherboard')) errors.push('Anakart yok. Parçalar birbiriyle iletişim kuramıyor.')
   if (!installed.has('power')) errors.push('24 pinli anakart ve 8 pinli işlemci güç bağlantıları takılı değil.')
   if (!installed.has('cpu')) errors.push('İşlemci yok. Açılış komutları çalıştırılamıyor.')
   if (!installed.has('cooler')) errors.push('İşlemci soğutucusu yok. Aşırı ısınmayı önlemek için açılış durduruldu.')
+  else if (!installed.has('thermal_paste')) {
+    warnings.push('Aşırı ısınma riski! Soğutucu termal macun olmadan takılmış. Sistemi kapatıp işlemciye termal macun uygula.')
+  }
   if (!installed.has('ram1') && !installed.has('ram2')) {
     errors.push('RAM bulunamadı. Bellek testi için en az bir RAM modülü tak.')
   }
   if (!installed.has('gpu')) warnings.push('Ekran kartı yok. İşlemcide dahili grafik birimi yoksa görüntü alınamaz.')
-  if (!installed.has('ssd')) warnings.push('M.2 SSD yok. Başka bir önyükleme aygıtı olmadan işletim sistemi başlatılamaz.')
+  if (!hasStorage) warnings.push('Depolama aygıtı yok. İşletim sistemini başlatmak için M.2 SSD veya SATA HDD tak.')
 
   const ok = errors.length === 0
   const status = ok ? 'POST Başarılı' : 'POST Başarısız'
   return Object.freeze({
-    ok, status, errors: Object.freeze(errors), warnings: Object.freeze(warnings),
+    ok, status, hasStorage, errors: Object.freeze(errors), warnings: Object.freeze(warnings),
     message: [status, ...(ok ? warnings : errors)].join(' · '),
   })
 }
@@ -78,10 +83,15 @@ export class AssemblyEngine {
     if (this.#installed.has(id)) return { ok: false, message: 'Bu parça zaten takılı.' }
     const missing = parts[id].bagimliliklar.filter(dep => !this.#installed.has(dep))
     if (missing.length) {
-      const message = id === 'power'
-        ? 'Güç bağlantısı için önce şu parçaları tak: ' + missing.map(dep => parts[dep].ad).join(', ') + '.'
-        : reasons[id]
+      const message = reasons[id] ?? parts[id].ad + ' için önce şu parçaları tak: ' +
+        missing.map(dep => parts[dep].ad).join(', ') + '.'
       return { ok: false, missing, message }
+    }
+    if (id === 'cooler' && this.#mode === 'guided' && !this.#installed.has('thermal_paste')) {
+      return {
+        ok: false, missing: ['thermal_paste'],
+        message: 'Önce işlemci üzerine termal macun uygulamalısın; aksi hâlde ısı soğutucuya aktarılamaz.',
+      }
     }
     return { ok: true }
   }
@@ -91,7 +101,20 @@ export class AssemblyEngine {
     if (!check.ok) return check
     this.powerOff()
     this.#installed.add(id)
-    return { ok: true, message: partData(id, coolerType).ad + ' takıldı.' }
+    const action = id === 'thermal_paste' ? ' uygulandı.' : ' takıldı.'
+    return { ok: true, message: partData(id, coolerType).ad + action }
+  }
+
+  uninstall(id) {
+    if (this.#mode === 'explore' || !this.#installed.has(id)) {
+      return { ok: false, message: 'Montaj modunda takılı bir parça seç.' }
+    }
+    const dependent = [...this.#installed].find(other =>
+      parts[other].bagimliliklar.includes(id) || (id === 'thermal_paste' && other === 'cooler'))
+    if (dependent) return { ok: false, message: 'Önce şu parçayı sök: ' + (dependent === 'cooler' ? 'İşlemci soğutucusu' : parts[dependent].ad) }
+    this.powerOff()
+    this.#installed.delete(id)
+    return { ok: true, message: id === 'thermal_paste' ? 'Termal macun temizlendi.' : 'Parça söküldü.' }
   }
 
   runPost() {

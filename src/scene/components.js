@@ -1,5 +1,5 @@
 import { gpuIO, psuIO } from './ports.js'
-import { group, m, box, disc, screw, label, batch } from './geometry.js'
+import { group, m, box, disc, mountingScrews, screw, label, batch } from './geometry.js'
 import { mounts } from '../data/layout.js'
 import { chassis, glassDoor } from './chassis.js'
 import { motherboard } from './board.js'
@@ -33,7 +33,7 @@ function storage(parent) {
   for (const x of [-28, -9, 10, 27]) box(ssd, m.dark, 15, 18, 2, x, 0, 2, 0.6)
   box(ssd, m.white, 47, 16, 0.5, -10, 0, 3.4)
   label(ssd, 'NVMe SSD', 7, -10, 0, 3.8, '#1d2938')
-  screw(ssd, 40, 0, 1.5)
+  mountingScrews(ssd, [[40, 0, 1.6]])
 }
 
 function graphicsCard(parent) {

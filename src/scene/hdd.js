@@ -1,5 +1,5 @@
 import { mounts } from '../data/layout.js'
-import { box, disc, group, label, m, ring, screw } from './geometry.js'
+import { box, disc, group, label, m, ring, mountingScrews, screw } from './geometry.js'
 
 function sataConnector(panel, x, pins) {
   const width = pins * 1.27 + 4
@@ -30,7 +30,7 @@ export function hardDrive(parent) {
   }
   box(drive, m.graphite, 90, 16, 2, 0, -1, 73, 1)
   label(drive, 'SATA HDD', 10, 0, -1, 74.2)
-  for (const x of [-39, 39]) screw(drive, x, -1, 74, 2)
+  mountingScrews(drive, [-39, 39].map(x => [x, -1, 74.8, 2.4]))
   const rear = group(drive, 'hdd-sata', 0, -6, -73)
   rear.rotation.y = Math.PI
   sataConnector(rear, -11, 15)

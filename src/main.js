@@ -17,15 +17,23 @@ function start() {
   const runtime = createController(computer, camera, canvas, reduced)
   createLabUI(runtime.api)
   const stage = canvas.parentElement
+  const card = document.getElementById('part-card')
   function resize() {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (!width || !height || !stage.clientHeight) return
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-    renderer.setSize(width, height, false)
-    runtime.resize(width, stage.clientHeight, height)
+    const ratio = Math.min(devicePixelRatio, 1.5)
+    if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio) ||
+        renderer.getPixelRatio() !== ratio) {
+      renderer.setDrawingBufferSize(width, height, ratio)
+    }
+    const inset = card.offsetWidth && card.getBoundingClientRect().top < stage.getBoundingClientRect().bottom
+      ? card.offsetWidth + 24 : 0
+    runtime.resize(width, stage.clientHeight, height, inset)
   }
-  new ResizeObserver(resize).observe(stage)
+  const observer = new ResizeObserver(resize)
+  observer.observe(stage)
+  observer.observe(card)
   resize()
 
   let last = performance.now()

@@ -309,6 +309,7 @@ button:disabled {
 .metric-step-val {
   display: inline-block;
   min-width: 5ch;
+  white-space: nowrap;
   text-align: right;
 }
 
@@ -972,7 +973,9 @@ canvas:active {
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(6, minmax(var(--control-min), 1fr));
+  overflow-y: auto;
+  scrollbar-width: thin;
   gap: var(--space-2);
   min-height: 0;
 }
@@ -1000,7 +1003,7 @@ canvas:active {
   transition: transform 0.15s var(--ease-out), opacity 0.15s var(--ease-out);
 }
 
-/* 9. parça (24 Pinli + 8 Pinli Güç Bağlantısı) alt satırı tam genişlikte Bento modülü olarak tamamlar */
+/* Güç Bağlantısı alt satırı tam genişlikte Bento modülü olarak tamamlar */
 .bento-card[data-span='wide'] {
   grid-column: 1 / -1;
   flex-direction: row;
@@ -1213,7 +1216,7 @@ canvas:active {
   transition: transform 0.15s var(--ease-out), opacity 0.15s var(--ease-out);
 }
 
-.power-btn:hover:not(:disabled) {
+.power-btn:not([data-running='true']):hover:not(:disabled) {
   background: var(--accent-soft);
 }
 
@@ -1258,6 +1261,24 @@ canvas:active {
   transform: scale(0.98);
 }
 
+#shutdown-dialog {
+  color: var(--ink-high);
+  max-width: calc(100% - 2 * var(--space-4));
+}
+
+#shutdown-dialog::backdrop {
+  background: rgb(10 16 25 / 55%);
+}
+
+@media (min-width: 1121px) and (max-width: 1240px) {
+  .dock-caption {
+    display: none;
+  }
+  .cam-btn {
+    padding-inline: var(--space-2);
+  }
+}
+
 /* ================= KISA YÜKSEKLİK (AKILLI TAHTA / DİZÜSTÜ <= 780px) ================= */
 @media (max-height: 780px) and (min-width: 960px) {
   .bento-panel {
@@ -1265,6 +1286,9 @@ canvas:active {
     gap: var(--space-2);
   }
   .bento-subtitle {
+    display: none;
+  }
+  .bento-spec {
     display: none;
   }
   .bento-card {
@@ -1381,7 +1405,7 @@ canvas:active {
     display: none;
   }
 
-  /* Dar ekranda 9 Bento kartı 44px+ dokunmatik yüksekliğini koruyan yatay modüler şeride dönüşür */
+  /* Dar ekranda Bento kartları 44px+ dokunmatik yüksekliğini koruyan yatay modüler şeride dönüşür */
   .bento-grid {
     display: grid;
     grid-template-columns: none;

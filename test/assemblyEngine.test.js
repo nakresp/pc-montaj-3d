@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { AssemblyEngine } from '../src/logic/assemblyEngine.js'
-import { parts } from '../src/data/parts.js'
+import { assemblyIds, parts } from '../src/data/parts.js'
 
 test('Keşif montajı değiştirmez, modlar ve sıfırlama POST durumunu temizler', () => {
   const engine = new AssemblyEngine()
-  assert.equal(engine.state.installed.length, 9)
+  assert.equal(engine.state.installed.length, 11)
   assert.equal(engine.runPost().status, 'POST Başarılı')
   assert.equal(engine.state.phase, 'running')
   engine.setMode('guided')
@@ -21,7 +21,7 @@ test('Keşif montajı değiştirmez, modlar ve sıfırlama POST durumunu temizle
   assert.equal(engine.runPost().warnings.length, 0)
   engine.powerOff()
   assert.equal(engine.state.phase, 'assembling')
-  assert.equal(engine.state.installed.length, 9)
+  assert.equal(engine.state.installed.length, 11)
   assert.equal(engine.state.post, null)
   engine.reset()
   assert.equal(engine.state.installed.length, 0)
@@ -31,7 +31,7 @@ test('Keşif montajı değiştirmez, modlar ve sıfırlama POST durumunu temizle
 for (const mode of ['guided', 'free']) {
   test(mode + ' yanlış sıra ve yinelenen denemelerde durumu korur', () => {
     const engine = new AssemblyEngine({ mode })
-    for (const id of ['cpu', 'ram1', 'ram2', 'gpu', 'ssd', 'cooler', 'power']) {
+    for (const id of ['cpu', 'thermal_paste', 'ram1', 'ram2', 'gpu', 'ssd', 'sata_hdd', 'cooler', 'power']) {
       const result = engine.install(id)
       assert.equal(result.ok, false)
       assert.deepEqual(result.missing, parts[id].bagimliliklar)
@@ -47,7 +47,7 @@ for (const mode of ['guided', 'free']) {
 }
 
 test('Ulaşılabilen tüm kurulumlarda POST, RAM seçenekleri ve isteğe bağlı parçalar', () => {
-  const ids = ['psu', 'motherboard', 'cpu', 'cooler', 'ram1', 'ram2', 'ssd', 'gpu', 'power']
+  const ids = assemblyIds
   for (let mask = 0; mask < 2 ** ids.length; mask++) {
     const engine = new AssemblyEngine({ mode: 'free' })
     ids.forEach((id, index) => { if (mask & (1 << index)) engine.install(id) })
@@ -55,7 +55,34 @@ test('Ulaşılabilen tüm kurulumlarda POST, RAM seçenekleri ve isteğe bağlı
     const post = engine.runPost()
     const required = ['psu', 'motherboard', 'cpu', 'cooler', 'power']
     assert.equal(post.ok, required.every(has) && (has('ram1') || has('ram2')))
-    assert.equal(post.warnings.length, Number(!has('gpu')) + Number(!has('ssd')))
+    const storage = has('ssd') || has('sata_hdd')
+    const overheating = has('cooler') && !has('thermal_paste')
+    assert.equal(post.hasStorage, storage)
+    assert.equal(post.warnings.length, Number(!has('gpu')) + Number(!storage) + Number(overheating))
+    assert.equal(post.warnings.some(text => text.includes('Depolama')), !storage)
+    assert.equal(post.warnings.some(text => text.includes('Aşırı ısınma')), overheating)
     assert.equal(post.errors.some(error => error.includes('24 pinli') && error.includes('8 pinli')), !has('power'))
   }
 })
+
+for (const cooler of ['air', 'aio']) {
+  test(cooler + ' için rehberli modda macun zorunlu, serbest modda POST uyarısı var', () => {
+    const engine = new AssemblyEngine({ mode: 'guided' })
+    assert.deepEqual(engine.install('thermal_paste').missing, ['cpu'])
+    assert.deepEqual(engine.install('sata_hdd').missing, ['motherboard', 'psu'])
+    engine.install('motherboard')
+    assert.deepEqual(engine.install('sata_hdd').missing, ['psu'])
+    for (const id of ['cpu', 'psu', 'ram2', 'power', 'gpu', 'sata_hdd']) assert.ok(engine.install(id).ok)
+    const blocked = engine.install('cooler', cooler)
+    assert.deepEqual(blocked.missing, ['thermal_paste'])
+    assert.equal(blocked.message, 'Önce işlemci üzerine termal macun uygulamalısın; aksi hâlde ısı soğutucuya aktarılamaz.')
+    engine.setMode('free')
+    assert.ok(engine.install('cooler', cooler).ok)
+    const result = engine.runPost()
+    assert.ok(result.ok)
+    assert.equal(result.warnings.length, 1)
+    assert.match(result.warnings[0], /aşırı ısınma/i)
+    assert.ok(engine.install('thermal_paste').ok)
+    assert.deepEqual(engine.runPost().warnings, [])
+  })
+}

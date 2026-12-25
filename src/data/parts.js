@@ -100,6 +100,15 @@ export const parts = {
     bagimliliklar: ['motherboard'],
     detailOf: 'motherboard',
   },
+  f_panel: {
+    ad: 'Ön Panel Pinleri (F_PANEL)',
+    gorev: 'Kasanın ön yüzündeki Güç tuşu, Reset düğmesi, güç ışığı (Power LED) ve disk etkinlik ışığı (HDD LED) kabloları bu pin grubuna bağlanır.',
+    yuva: 'Anakartın sağ alt köşesi · 9 pin',
+    arkaBaglantilar: [],
+    montajIpucu: 'Anakart kılavuzundaki şemayı izle. Güç ve Reset anahtarlarında yön fark etmez. LED uçlarında artı (+) ve eksi (−) işaretlerini eşleştir.',
+    bagimliliklar: ['motherboard'],
+    detailOf: 'motherboard',
+  },
   psu: {
     ad: 'Güç kaynağı (PSU)',
     gorev: 'Prizden gelen alternatif akımı bilgisayar parçalarının kullandığı doğru akıma dönüştürür.',
@@ -134,7 +143,6 @@ export const parts = {
     arkaBaglantilar: [],
     montajIpucu: 'Soğutucuda hazır macun varsa yenisini ekleme. Aksi hâlde üreticinin önerdiği miktarı temiz yüzeye uygula.',
     bagimliliklar: ['cpu'],
-    detailOf: 'cpu',
   },
   cooler: coolers.air,
   ram1: bellek(1),
@@ -153,8 +161,7 @@ export const parts = {
     yuva: 'Alt ön disk yuvası · 3,5 inç',
     arkaBaglantilar: [],
     montajIpucu: 'Diski kızaklara sabitle. Dar SATA veri ucunu anakarta, geniş SATA güç ucunu güç kaynağına bağla.',
-    bagimliliklar: [],
-    detailOf: 'chassis',
+    bagimliliklar: ['motherboard', 'psu'],
   },
   gpu: {
     ad: 'Ekran kartı (GPU)',

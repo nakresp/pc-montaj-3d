@@ -72,6 +72,17 @@ export function screw(parent, x, y, z, radius = 2.7) {
   disc(parent, m.dark, radius * 0.56, 0.3, x, y, z + 0.8, 6)
 }
 
+// Tek grupta toplanan montaj vidaları, gövdeye ait kalıcı vidalardan bağımsızdır.
+export function mountingScrews(parent, points) {
+  const heads = group(parent, 'mounting-screws')
+  for (const [x, y, z, radius = 2.7] of points) {
+    disc(heads, m.silver, radius, 1.6, x, y, z, 16)
+    for (const angle of [0, Math.PI / 2]) {
+      box(heads, m.dark, radius * 1.36, radius * 0.33, 0.16, x, y, z + 0.8).rotation.z = angle
+    }
+  }
+}
+
 export function texture(width, height, draw) {
   const canvas = document.createElement('canvas')
   canvas.width = width

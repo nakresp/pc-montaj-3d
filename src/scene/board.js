@@ -1,7 +1,7 @@
 import { motherboardIO } from './ports.js'
 import * as THREE from 'three'
 import { mounts, posts } from '../data/layout.js'
-import { box, disc, group, label, m, mesh, screw, texture } from './geometry.js'
+import { box, disc, group, label, m, mesh, mountingScrews, screw, texture } from './geometry.js'
 
 function circuitry() {
   const map = texture(976, 1220, (ctx, w, h) => {
@@ -116,6 +116,28 @@ function biosChip(board) {
   label(chip, 'BIOS', 4, 0, -0.4, 4.3, '#19242c')
 }
 
+function frontPanelHeader(board) {
+  const header = group(board, 'f_panel', 15, -82, 0)
+  box(header, m.dark, 31, 15, 3, 0, 0, 1.5, 1)
+  box(header, m.dark, 30, 7, 1, 0, -11, 0.5)
+  label(header, 'F_PANEL', 5.5, 0, -11, 1.1)
+  // Üst sıra PLED ve güç, alt sıra HDD ve Reset. Sağ üst pin yön anahtarıdır.
+  const pairs = [
+    [-9, 3.2, 0x48af8a], [3, 3.2, 0x5b9bed],
+    [-9, -3.2, 0xea6848], [3, -3.2, 0xe6b44c],
+  ]
+  for (const [x, y, color] of pairs) {
+    const plastic = new THREE.MeshStandardMaterial({ color, roughness: 0.66 })
+    box(header, plastic, 11.4, 5.9, 2, x, y, 4, 0.5)
+  }
+  for (const y of [-3.2, 3.2]) {
+    for (let x = -12; x <= 12; x += 6) {
+      if (x === 12 && y > 0) continue
+      box(header, m.gold, 1.8, 1.8, 8, x, y, 7, 0.25)
+    }
+  }
+}
+
 export function motherboard(parent) {
   const board = group(parent, 'motherboard', ...mounts.motherboard)
   motherboardIO(board)
@@ -124,8 +146,8 @@ export function motherboard(parent) {
   const b = group(board, 'pcb', -board.position.x, -board.position.y, 0)
   for (const [x, y] of posts) {
     disc(b, m.gold, 4.3, 0.6, x, y, 0.3)
-    screw(b, x, y, 1.1)
   }
+  mountingScrews(b, posts.map(([x, y]) => [x, y, 1.4]))
   box(b, m.dark, 12, 7, 3, 34, 64, 1.5, 1)
   disc(b, m.status, 2.6, 2, 34, 64, 3)
   label(b, 'PWR', 5, 21, 64, 1)
@@ -170,6 +192,7 @@ export function motherboard(parent) {
   for (const x of [-138, -86, -34]) box(b, m.dark, 41, 7, 9, x, -80, 5)
   cmosBattery(b)
   biosChip(b)
+  frontPanelHeader(b)
   chipset(b, 'northbridge', 'NB', -48, 55, 30, 17)
   chipset(b, 'southbridge', 'SB', 11, 17, 32, 29)
 }

@@ -2,7 +2,7 @@ import { Raycaster, Vector2 } from 'three'
 import { parts } from '../data/parts.js'
 import { m } from './geometry.js'
 
-export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId) {
+export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail) {
   const ray = new Raycaster()
   const pointer = new Vector2()
   const owners = new Map()
@@ -24,8 +24,11 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
     })
   }
 
-  const button = pc.getObjectByName('power-button')
-  button.traverse(item => { if (item.isMesh) item.userData.powerButton = true })
+  for (const name of ['power-button', 'reset-button']) {
+    pc.getObjectByName(name).traverse(item => {
+      if (item.isMesh) item.userData.panelButton = name
+    })
+  }
 
   function highlight() {
     const { selectedId, hoveredId } = exploration.state
@@ -41,7 +44,7 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
   exploration.addEventListener('hoverchange', highlight)
 
   const targets = []
-  function pick({ clientX, clientY }) {
+  function pick({ clientX, clientY }, focus = false) {
     const rect = canvas.getBoundingClientRect()
     pointer.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
     ray.setFromCamera(pointer, camera)
@@ -52,9 +55,14 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
       if (object.isMesh && (!object.material.transparent || object.userData.socket)) targets.push(object)
     })
     const [hit] = ray.intersectObjects(targets, false)
-    if (hit?.object.userData.powerButton) return 'power-button'
+    if (hit?.object.userData.panelButton) return hit.object.userData.panelButton
     if (hit?.object.userData.socket) return 'slot'
-    return pickId(owners.get(hit?.object) ?? null)
+    const id = pickId(owners.get(hit?.object) ?? null)
+    if (focus && parts[id]?.detailOf) {
+      const parent = hit.object.parent
+      onDetail(id, parent.name === 'port-instance' ? parent : undefined)
+    }
+    return id
   }
 
   let press = null
@@ -92,6 +100,9 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
     press = null
   })
   canvas.addEventListener('pointerleave', leave)
+  canvas.addEventListener('dblclick', event => {
+    if (event.button === 0) pick(event, true)
+  })
   canvas.addEventListener('pointercancel', () => {
     press = null
     leave()

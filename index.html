@@ -40,7 +40,7 @@
       <div class="telemetry" aria-label="Montaj ilerleme göstergeleri">
         <div class="metric">
           <span class="metric-label">Adım</span>
-          <strong id="metric-step" class="metric-value metric-step-val">9 / 9</strong>
+          <strong id="metric-step" class="metric-value metric-step-val">11 / 11</strong>
         </div>
         <div class="metric metric-progress">
           <div class="metric-row">
@@ -66,7 +66,7 @@
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
             <path d="M3 3v5h5" />
           </svg>
-          <span>Yeniden Başlat</span>
+          <span>Montajı Sıfırla</span>
         </button>
       </div>
     </header>
@@ -151,6 +151,8 @@
         </div>
 
         <div id="part-card-cta" class="card-actions" hidden>
+          <button type="button" id="part-focus-btn" class="secondary-btn" hidden>Yakından İncele</button>
+          <button type="button" id="part-remove-btn" class="secondary-btn" hidden>Parçayı Sök</button>
           <button type="button" id="part-install-btn" class="primary-btn" hidden>
             Kasa İçine Tak
           </button>
@@ -183,7 +185,7 @@
         <div class="post-metrics">
           <div class="post-stat">
             <span>Takılı Bileşen</span>
-            <strong id="post-installed-count">9 / 9</strong>
+            <strong id="post-installed-count">11 / 11</strong>
           </div>
           <div class="post-stat">
             <span>Geçen Süre</span>
@@ -249,7 +251,13 @@
             Bileşenlere dokunarak görev ve bağlantılarını incele.
           </p>
         </div>
-        <span id="shelf-badge" class="count-pill">9 / 9 Takılı</span>
+        <span id="shelf-badge" class="count-pill">11 / 11 Takılı</span>
+        <button id="mute-toggle" type="button" class="icon-close" aria-label="Sessize al" aria-pressed="false" aria-keyshortcuts="M">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path id="sound-waves" d="M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>
+          </svg>
+        </button>
       </div>
 
       <div id="bento-grid" class="bento-grid" role="list" aria-label="Bilgisayar parçaları"></div>
@@ -278,12 +286,12 @@
 
           <button
             type="button"
-            id="power-off-btn"
+            id="system-reset-btn"
             class="power-aux-btn"
             hidden
-            aria-label="Sistemin gücünü kapat"
+            aria-label="Reset ile sistemi yeniden başlat"
           >
-            Gücü Kapat
+            Reset
           </button>
 
           <button
@@ -298,6 +306,15 @@
         </div>
       </div>
     </aside>
+
+    <dialog id="shutdown-dialog" class="glass-card liquid-glass" aria-labelledby="shutdown-title" aria-describedby="shutdown-question" hidden>
+      <h2 id="shutdown-title" class="card-title">Sistemi kapat</h2>
+      <p id="shutdown-question" class="card-text"></p>
+      <div class="card-actions">
+        <button type="button" id="shutdown-cancel" class="secondary-btn" autofocus>Vazgeç</button>
+        <button type="button" id="shutdown-confirm" class="primary-btn">Kapat</button>
+      </div>
+    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

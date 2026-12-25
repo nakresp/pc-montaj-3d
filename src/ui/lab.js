@@ -45,6 +45,9 @@ export function createLabUI(controller) {
   const partTip = byId('part-tip')
   const partCardCta = byId('part-card-cta')
   const partInstallBtn = byId('part-install-btn')
+  const partFocusBtn = byId('part-focus-btn')
+  const partRemoveBtn = byId('part-remove-btn')
+  const muteToggle = byId('mute-toggle')
   const partClose = byId('part-close')
   const coolerSwitch = document.createElement('button')
   coolerSwitch.type = 'button'
@@ -83,7 +86,8 @@ export function createLabUI(controller) {
   const shelfInstallBtn = byId('shelf-install-btn')
   const postBtn = byId('post-btn')
   const postBtnText = byId('post-btn-text')
-  const powerOffBtn = byId('power-off-btn')
+  const systemResetBtn = byId('system-reset-btn')
+  const shutdownDialog = byId('shutdown-dialog')
   const showReportBtn = byId('show-report-btn')
 
   // Süre sayacı, önbellek ve kart görünürlük durumları
@@ -116,7 +120,7 @@ export function createLabUI(controller) {
     }
   }
 
-  // Kamera açı butonlarını oluştur (Genel, Anakart, PSU, Ekran Kartı, Arka Panel)
+  // Kamera açı butonlarını oluştur
   const cameraButtons = new Map()
   for (const [id, view] of Object.entries(views)) {
     const btn = document.createElement('button')
@@ -225,6 +229,13 @@ export function createLabUI(controller) {
     restoreFocus(shelfCards.get(prevId)?.card)
   })
   partRearBtn.addEventListener('click', () => controller.setCamera('rear'))
+  partFocusBtn.addEventListener('click', () => {
+    const { selectedId, focusedId } = controller.state
+    if (selectedId === focusedId) controller.resetCamera()
+    else controller.focusPart(selectedId)
+  })
+  partRemoveBtn.addEventListener('click', () => controller.uninstall())
+  muteToggle.addEventListener('click', () => controller.toggleMute())
   partInstallBtn.addEventListener('click', () => controller.install())
   shelfInstallBtn.addEventListener('click', () => controller.install())
 
@@ -239,15 +250,15 @@ export function createLabUI(controller) {
   // Güç / POST Testi aksiyonları
   postBtn.addEventListener('click', () => {
     resetNotice = false
-    postDismissed = false
-    lastCoreKey = ''
-    controller.runPost()
+    controller.triggerPower()
   })
 
-  powerOffBtn.addEventListener('click', () => {
-    postDismissed = false
-    lastCoreKey = ''
-    controller.powerOff()
+  systemResetBtn.addEventListener('click', () => controller.triggerReset())
+  byId('shutdown-confirm').addEventListener('click', () => controller.confirmShutdown(true))
+  byId('shutdown-cancel').addEventListener('click', () => controller.confirmShutdown(false))
+  shutdownDialog.addEventListener('cancel', event => {
+    event.preventDefault()
+    controller.confirmShutdown(false)
   })
 
   showReportBtn.addEventListener('click', () => {
@@ -274,18 +285,24 @@ export function createLabUI(controller) {
     postDismissed = true
     lastCoreKey = ''
     render(controller.state)
-    restoreFocus(powerOffBtn)
+    restoreFocus(postBtn)
   })
 
   postActionBtn.addEventListener('click', () => {
-    postDismissed = false
-    lastCoreKey = ''
-    controller.powerOff()
-    restoreFocus(postBtn)
+    if (controller.state.post?.ok) controller.triggerPower()
+    else closePostOverlay()
   })
 
   // Escape ile açık bilgi/uyarı/POST kartını klavyeden kapatma
   function onKeyDown(event) {
+    if (shutdownDialog.open || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === '+' || event.key === '=') return controller.zoomIn()
+    if (event.key === '-') return controller.zoomOut()
+    if (event.key === 'Home') {
+      event.preventDefault()
+      return controller.resetCamera()
+    }
+    if (event.key.toLowerCase() === 'm' && !event.repeat) return controller.toggleMute()
     if (event.key !== 'Escape') return
     if (!postCard.hidden) {
       event.preventDefault()
@@ -344,7 +361,9 @@ export function createLabUI(controller) {
     }
 
     // Bağımlılık bilgisi
-    if (selectedPart.bagimliliklar.length > 0) {
+    if (isCooler && mode === 'guided') {
+      partDeps.textContent = 'Önce işlemciyi tak ve yüzeyine termal macun uygula.'
+    } else if (selectedPart.bagimliliklar.length > 0) {
       const names = selectedPart.bagimliliklar.map(dep => parts[dep].ad).join(' ve ')
       partDeps.textContent = 'Önce ' + names + ' monte edilmelidir.'
     } else {
@@ -357,6 +376,10 @@ export function createLabUI(controller) {
       : selectedPart.montajIpucu
 
     const canMountNow = mode !== 'explore' && !isInstalled
+    partFocusBtn.hidden = mode !== 'explore' || !selectedPart.detailOf
+    partFocusBtn.textContent = state.focusedId === selectedId ? 'Genel Görünüme Dön' : 'Yakından İncele'
+    partRemoveBtn.hidden = mode === 'explore' || !installed.includes(selectedId)
+    partRemoveBtn.textContent = selectedId === 'thermal_paste' ? 'Macunu Temizle' : 'Parçayı Sök'
     const showRearShortcut = hasRearPorts && isInstalled && !isPort
     coolerSwitch.hidden = !isCooler
     coolerSwitch.disabled = busy
@@ -366,13 +389,13 @@ export function createLabUI(controller) {
     }
     partInstallBtn.hidden = !canMountNow
     partInstallBtn.disabled = busy
-    partInstallBtn.textContent = mode === 'guided'
-      ? 'Kasa İçine Tak'
-      : 'Seçili Bileşeni Tak'
+    partInstallBtn.textContent = selectedId === 'thermal_paste'
+      ? 'Termal Macun Uygula'
+      : mode === 'guided' ? 'Kasa İçine Tak' : 'Seçili Bileşeni Tak'
 
     partRearBtn.hidden = !showRearShortcut
     partRearBtn.disabled = busy
-    partCardCta.hidden = !(canMountNow || showRearShortcut || isCooler)
+    partCardCta.hidden = !(canMountNow || showRearShortcut || isCooler || !partFocusBtn.hidden || !partRemoveBtn.hidden)
   }
 
   function renderWarningCard(state, showWarning) {
@@ -473,7 +496,9 @@ export function createLabUI(controller) {
     stageCue.hidden = false
     const { installing, hoveredPart, feedback, post, mode, exploded, installed } = state
     let nextText = ''
-    if (installing) {
+    if (installing === 'thermal_paste') {
+      nextText = 'İşlemciye termal macun uygulanıyor…'
+    } else if (installing) {
       nextText = partData(installing, state.coolerType).ad + ' yuvaya yerleştiriliyor…'
     } else if (hoveredPart) {
       nextText = hoveredPart.ad + ' · İncelemek için dokun'
@@ -503,6 +528,15 @@ export function createLabUI(controller) {
       camera, doorOpen, exploded, feedback, post,
     } = state
 
+    if (state.shutdownPrompt && !shutdownDialog.open) {
+      byId('shutdown-question').textContent = state.shutdownPrompt
+      shutdownDialog.hidden = false
+      shutdownDialog.showModal()
+    } else if (!state.shutdownPrompt && shutdownDialog.open) {
+      shutdownDialog.close()
+      shutdownDialog.hidden = true
+    }
+
     if (installed.length > 0 || selectedId || post || installing) {
       resetNotice = false
     }
@@ -524,21 +558,30 @@ export function createLabUI(controller) {
     // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
     const coreKey = [
       mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
-      camera ?? '', doorOpen, exploded, state.coolerType, postDismissed, warningDismissed, resetNotice,
+      camera ?? '', state.focusedId, state.muted, doorOpen, exploded, state.coolerType, postDismissed, warningDismissed, resetNotice,
     ].join('|')
     if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {
       renderStageCue(state, lastAnyCardOpen)
       return
     }
     lastCoreKey = coreKey
+    muteToggle.setAttribute('aria-pressed', String(state.muted))
+    muteToggle.title = state.muted ? 'Sesi aç (M)' : 'Sessize al (M)'
+    byId('sound-waves').setAttribute('d', state.muted
+      ? 'M16 9l6 6m0-6-6 6'
+      : 'M16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14')
 
-    const busy = Boolean(installing)
+    const switching = phase === 'resetting' || phase === 'shuttingDown'
+    const busy = switching || Boolean(installing)
     const installedCount = installed.length
     const progressRatio = installedCount / totalParts
     const progressPercent = Math.round(progressRatio * 100)
 
     // Üst çubuk rozeti
-    if (busy) {
+    if (switching) {
+      phaseBadge.textContent = phase === 'resetting' ? 'Yeniden Başlatılıyor…' : 'Kapatılıyor…'
+      phaseBadge.dataset.tone = 'support'
+    } else if (busy) {
       phaseBadge.textContent = 'Montaj Yapılıyor…'
       phaseBadge.dataset.tone = 'support'
     } else if (phase === 'running') {
@@ -593,7 +636,7 @@ export function createLabUI(controller) {
     shelfBadge.dataset.tone = installedCount === totalParts ? 'accent' : 'neutral'
 
     if (mode === 'explore') {
-      bentoSubtitle.textContent = 'Bileşenlere dokunarak görev, yuva ve arka portlarını incele.'
+      bentoSubtitle.textContent = 'Ayrıntıya çift tıkla. + / − ile yakınlaştır veya uzaklaştır. Home ile geri dön.'
     } else if (mode === 'guided') {
       bentoSubtitle.textContent = 'Hazır bileşeni seçip parlayan yuvaya veya ikinci kez karta dokun.'
     } else {
@@ -635,6 +678,7 @@ export function createLabUI(controller) {
     selectionBar.hidden = !selectedOnShelf
     if (selectedOnShelf) {
       selectionName.textContent = state.selectedPart.ad
+      shelfInstallBtn.textContent = selectedId === 'thermal_paste' ? 'Uygula' : 'Yuvaya Tak'
       shelfInstallBtn.disabled = busy
     }
 
@@ -642,22 +686,16 @@ export function createLabUI(controller) {
     postBtn.disabled = busy
     postBtn.dataset.running = String(phase === 'running')
     postBtn.dataset.fault = String(phase === 'fault')
-    if (phase === 'running' || phase === 'fault') {
-      postBtnText.textContent = 'POST Testini Yenile'
-    } else {
-      postBtnText.textContent = 'Güç / POST Testi'
-    }
-
-    powerOffBtn.hidden = phase !== 'running'
-    powerOffBtn.disabled = busy
+    postBtnText.textContent = phase === 'running' ? 'Gücü Kapat'
+      : phase === 'fault' ? 'POST Testini Yenile' : 'Güç / POST Testi'
+    systemResetBtn.hidden = phase !== 'running'
+    systemResetBtn.disabled = busy
     showReportBtn.hidden = !(post && postDismissed)
 
     // Liquid Glass kartların öncelik ve görünürlük yönetimi
-    const showPost = Boolean(post) && !postDismissed
-    const showWarning = Boolean(
-      feedback && feedback.ok === false && !feedback.status && !warningDismissed && !showPost
-    )
-    const showPart = Boolean(selectedId && state.selectedPart) && !showPost
+    const showWarning = feedback?.ok === false && !feedback.status && !warningDismissed
+    const showPost = Boolean(post) && !postDismissed && !showWarning
+    const showPart = Boolean(selectedId && state.selectedPart) && !showPost && !showWarning && !switching
 
     renderPostCard(state, showPost)
     renderWarningCard(state, showWarning)
