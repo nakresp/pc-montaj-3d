@@ -11,7 +11,77 @@ function bellek(sira) {
   }
 }
 
+export const coolers = {
+  air: {
+    ad: 'Kule Tipi Hava Soğutma',
+    gorev: 'İşlemcinin ısısını metal kanatlara aktarır. Fan, kanatların arasından hava geçirerek ısıyı uzaklaştırır.',
+    yuva: 'AM5 soğutucu bağlantı noktaları ve işlemci fanı girişi (CPU_FAN)',
+    arkaBaglantilar: [],
+    montajIpucu: 'Tabanı işlemcinin üzerine ortala. Bağlantıları çapraz sırayla sık ve fan kablosunu CPU_FAN girişine tak.',
+    bagimliliklar: ['cpu'],
+  },
+  aio: {
+    ad: 'Sıvı Soğutma (AIO 240mm)',
+    gorev: 'Pompa, işlemcinin ısısını alan sıvıyı iki hortum üzerinden kapalı devrede dolaştırır. Radyatördeki iki fan ısıyı havaya aktarır.',
+    yuva: 'AM5 pompa bloğu ve üst panelde 240 mm radyatör yuvası',
+    arkaBaglantilar: [],
+    montajIpucu: 'Radyatörü üste sabitle. Bloğu işlemciye oturt, hortumları kıvırma. Pompa ve fan kablolarını anakart kılavuzuna göre bağla.',
+    bagimliliklar: ['cpu'],
+  },
+}
+
+function port(ad, gorev, montajIpucu, detailOf = 'motherboard') {
+  return {
+    ad, gorev, montajIpucu, detailOf,
+    yuva: detailOf === 'gpu' ? 'Ekran kartı arka braketi' : 'Anakart arka bağlantı paneli',
+    arkaBaglantilar: [ad],
+    bagimliliklar: [detailOf],
+  }
+}
+
+export const rearPorts = {
+  usb_a: port('USB-A', 'Klavye, fare ve bellek gibi çevre birimlerine güç sağlar ve veri taşır.',
+    'Dikdörtgen fişi yuvadaki plastik dilin yönüne göre tak.'),
+  usb_c: port('USB-C', 'Veri ve güç taşır. Görüntü aktarımı ve şarj gücü bağlantının desteklediği özelliklere bağlıdır.',
+    'Simetrik fişi iki yönde de takabilirsin.'),
+  rj45: port('RJ-45 (Ethernet)', 'Bilgisayarı kablo üzerinden yerel ağa bağlar.',
+    'Ağ kablosunu mandal yerine oturana kadar it. Çıkarmak için mandala bas.'),
+  audio_out: port('Ses çıkışı (yeşil)', 'Bilgisayarın analog sesini kulaklığa veya aktif hoparlöre gönderir.',
+    'Kulaklık ya da hoparlör fişini yeşil 3,5 mm jaka tak.'),
+  audio_mic: port('Mikrofon girişi (pembe)', 'Mikrofondan gelen düşük seviyeli ses sinyalini alır.',
+    'Mikrofon fişini pembe 3,5 mm jaka tak.'),
+  audio_in: port('Hat girişi (mavi)', 'Harici bir ses kaynağından hat seviyesinde analog ses alır.',
+    'Ses cihazının hat çıkışını mavi 3,5 mm jaka bağla.'),
+  motherboard_hdmi: port('Anakart HDMI', 'Dahili grafik biriminin dijital görüntü ve sesini monitöre veya televizyona iletir.',
+    'Bu çıkış için işlemcinin dahili grafik desteğini kontrol et.'),
+  motherboard_dp: port('Anakart DisplayPort (DP)', 'Dahili grafik biriminden monitöre dijital görüntü ve ses taşır.',
+    'Dahili grafik desteğini kontrol et. Fişin kesik köşesini yuvayla hizala.'),
+  gpu_hdmi: port('Ekran kartı HDMI', 'Harici ekran kartının ürettiği görüntüyü ve dijital sesi ekrana iletir.',
+    'HDMI kablosunu ekran kartının arka braketine tak.', 'gpu'),
+  gpu_dp: port('Ekran kartı DisplayPort (DP)', 'Harici ekran kartından monitöre dijital ses ve görüntü aktarır. Uyumlu ekranlarda yüksek yenileme hızlarını destekler.',
+    'Kesik köşeyi hizala. Kilitli fişi çıkarırken mandala bas.', 'gpu'),
+}
+
+const modernChipset = 'Modern sistemlerde bu görevler işlemci (CPU) ve platform denetleyicisinde (PCH) birleşir.'
+
+function bridge(ad, gorev, yuva) {
+  return {
+    ad, gorev: gorev + ' ' + modernChipset, yuva,
+    arkaBaglantilar: [],
+    montajIpucu: 'Bu blok eski mimariyi gösterir. Anakartla birlikte gelir ve ayrı takılmaz.',
+    bagimliliklar: ['motherboard'],
+    detailOf: 'motherboard',
+  }
+}
+
 export const parts = {
+  ...rearPorts,
+  northbridge: bridge('Kuzey Köprüsü (Northbridge)',
+    'Eski anakartlarda işlemci, RAM ve ekran kartı arasındaki hızlı veri trafiğini yönetirdi.',
+    'Anakart · CPU ve RAM hattı'),
+  southbridge: bridge('Güney Köprüsü (Southbridge)',
+    'Eski anakartlarda SATA diskler, USB ve ses gibi giriş/çıkış bağlantılarını yönetirdi.',
+    'Anakart · SATA ve giriş/çıkış bölgesi'),
   psu: {
     ad: 'Güç kaynağı (PSU)',
     gorev: 'Prizden gelen alternatif akımı bilgisayar parçalarının kullandığı doğru akıma dönüştürür.',
@@ -39,14 +109,16 @@ export const parts = {
     montajIpucu: 'Köşedeki üçgeni soketin yön işaretiyle eşleştir. İşlemciyi bastırmadan yerine bırak.',
     bagimliliklar: ['motherboard'],
   },
-  cooler: {
-    ad: 'İşlemci soğutucusu',
-    gorev: 'İşlemcinin ısısını metal kanatlara aktarır. Fan, kanatların arasından hava geçirerek ısıyı uzaklaştırır.',
-    yuva: 'AM5 soğutucu bağlantı noktaları ve işlemci fanı girişi (CPU_FAN)',
+  thermal_paste: {
+    ad: 'Termal Macun',
+    gorev: 'İşlemci kapağı ile soğutucu tabanı arasındaki mikroskobik boşlukları doldurur. Isının soğutucuya geçişini kolaylaştırır.',
+    yuva: 'İşlemcinin metal ısı dağıtıcı yüzeyi',
     arkaBaglantilar: [],
-    montajIpucu: 'Tabanı işlemcinin üzerine ortala. Bağlantıları çapraz sırayla sık ve fan kablosunu CPU_FAN girişine tak.',
+    montajIpucu: 'Soğutucuda hazır macun varsa yenisini ekleme. Aksi hâlde üreticinin önerdiği miktarı temiz yüzeye uygula.',
     bagimliliklar: ['cpu'],
+    detailOf: 'cpu',
   },
+  cooler: coolers.air,
   ram1: bellek(1),
   ram2: bellek(2),
   ssd: {
@@ -56,6 +128,15 @@ export const parts = {
     arkaBaglantilar: [],
     montajIpucu: 'Çentikli ucu yuvaya hafif eğik yerleştir. Diğer ucu aşağı indirip vidayla sabitle.',
     bagimliliklar: ['motherboard'],
+  },
+  sata_hdd: {
+    ad: '3,5 inç SATA HDD',
+    gorev: 'Dosyaları dönen manyetik plakalar üzerinde kalıcı olarak saklar. Okuma ve yazma kafaları plakalara erişir.',
+    yuva: 'Alt ön disk yuvası · 3,5 inç',
+    arkaBaglantilar: [],
+    montajIpucu: 'Diski kızaklara sabitle. Dar SATA veri ucunu anakarta, geniş SATA güç ucunu güç kaynağına bağla.',
+    bagimliliklar: [],
+    detailOf: 'chassis',
   },
   gpu: {
     ad: 'Ekran kartı (GPU)',
@@ -73,4 +154,15 @@ export const parts = {
     montajIpucu: 'Fişlerin mandallarını yuvalarla hizala. İşlemci için CPU veya EPS yazan kabloyu kullan.',
     bagimliliklar: ['psu', 'motherboard'],
   },
+}
+
+// Keşif ayrıntılarını bağımsız montaj adımı veya POST gereksinimi olarak sayma.
+export const assemblyIds = Object.keys(parts).filter(id => !parts[id].detailOf)
+
+export function partData(id, coolerType = 'air') {
+  return id === 'cooler' ? coolers[coolerType] : parts[id] ?? null
+}
+
+export function isMounted(id, installed) {
+  return installed.includes(parts[id]?.detailOf ?? id)
 }

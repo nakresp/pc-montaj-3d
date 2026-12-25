@@ -3,6 +3,8 @@ import { group, m, box, disc, screw, label, batch } from './geometry.js'
 import { mounts } from '../data/layout.js'
 import { chassis, glassDoor } from './chassis.js'
 import { motherboard } from './board.js'
+import { cooling } from './cooling.js'
+import { hardDrive } from './hdd.js'
 import { fan } from './fan.js'
 
 function processor(parent) {
@@ -11,12 +13,6 @@ function processor(parent) {
   box(cpu, m.silver, 34, 34, 3, 0, 0, 1.5, 1)
   disc(cpu, m.gold, 2.1, 0.5, -18, 18, 0.3, 3).rotation.z = -Math.PI / 4
   label(cpu, 'CPU', 7, 0, 0, 3.1, '#263341')
-
-  const cooler = group(parent, 'cooler', ...mounts.cooler)
-  box(cooler, m.alloy, 36, 36, 12, 0, 0, 6, 1)
-  for (let i = 0; i < 10; i++) box(cooler, m.alloy, 104, 103, 2, 0, 0, 13 + i * 5, 1)
-  for (const x of [-38, -24, 24, 38]) disc(cooler, m.gold, 3, 47, x, 0, 36)
-  fan(cooler, 'cpu-fan', 111, 0, 0, 71)
 }
 
 function memory(parent, id) {
@@ -91,6 +87,8 @@ export function createComputer(scene) {
   chassis(pc)
   motherboard(pc)
   processor(pc)
+  cooling(pc)
+  hardDrive(pc)
   memory(pc, 'ram1')
   memory(pc, 'ram2')
   storage(pc)

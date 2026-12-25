@@ -1,12 +1,12 @@
-import { parts } from '../data/parts.js'
+import { partData } from '../data/parts.js'
 
 // Dinleyiciler her olayda aynı biçimde bir anlık durum alır (event.detail).
 // İlk çizim için exploration.state doğrudan okunabilir.
-class Exploration extends EventTarget {
+export class Exploration extends EventTarget {
   #state = Object.freeze({
     selectedId: null, selectedPart: null,
     hoveredId: null, hoveredPart: null,
-    exploded: false,
+    exploded: false, coolerType: 'air',
   })
 
   get state() { return this.#state }
@@ -16,19 +16,26 @@ class Exploration extends EventTarget {
     this.dispatchEvent(new CustomEvent(type, { detail: this.#state }))
   }
 
+  setCooler(coolerType) {
+    const { selectedId, hoveredId } = this.#state
+    this.#publish('selectionchange', {
+      coolerType,
+      selectedPart: partData(selectedId, coolerType),
+      hoveredPart: partData(hoveredId, coolerType),
+    })
+  }
+
   select(id) {
     if (id === this.#state.selectedId) return
-    this.#publish('selectionchange', { selectedId: id, selectedPart: parts[id] ?? null })
+    this.#publish('selectionchange', { selectedId: id, selectedPart: partData(id, this.#state.coolerType) })
   }
 
   hover(id) {
     if (id === this.#state.hoveredId) return
-    this.#publish('hoverchange', { hoveredId: id, hoveredPart: parts[id] ?? null })
+    this.#publish('hoverchange', { hoveredId: id, hoveredPart: partData(id, this.#state.coolerType) })
   }
 
   setExploded(exploded) {
     if (exploded !== this.#state.exploded) this.#publish('explodedchange', { exploded })
   }
 }
-
-export const exploration = new Exploration()

@@ -1,4 +1,4 @@
-import { parts } from '../data/parts.js'
+import { assemblyIds, coolers, isMounted, partData, parts, rearPorts } from '../data/parts.js'
 import { views } from '../data/views.js'
 import { partIcons, partSpecs } from './icons.js'
 
@@ -10,7 +10,7 @@ function formatDuration(totalSeconds) {
 
 export function createLabUI(controller) {
   const byId = id => document.getElementById(id)
-  const partEntries = Object.entries(parts)
+  const partEntries = assemblyIds.map(id => [id, parts[id]])
   const totalParts = partEntries.length
 
   // Üst çubuk öğeleri
@@ -46,6 +46,13 @@ export function createLabUI(controller) {
   const partCardCta = byId('part-card-cta')
   const partInstallBtn = byId('part-install-btn')
   const partClose = byId('part-close')
+  const coolerSwitch = document.createElement('button')
+  coolerSwitch.type = 'button'
+  coolerSwitch.className = 'secondary-btn'
+  coolerSwitch.addEventListener('click', () => {
+    controller.setCooler(controller.state.coolerType === 'air' ? 'aio' : 'air')
+  })
+  partCardCta.append(coolerSwitch)
 
   const postCard = byId('post-card')
   const postBadge = byId('post-badge')
@@ -179,7 +186,7 @@ export function createLabUI(controller) {
     })
 
     bentoGrid.append(card)
-    shelfCards.set(id, { card, badge })
+    shelfCards.set(id, { card, badge, name, spec })
   }
 
   // Mod geçişleri
@@ -303,19 +310,24 @@ export function createLabUI(controller) {
       partCard.hidden = true
       return
     }
-    const isInstalled = installed.includes(selectedId)
+    const isInstalled = mode === 'explore' || isMounted(selectedId, installed)
+    const isPort = Object.hasOwn(rearPorts, selectedId)
+    const isCooler = selectedId === 'cooler'
     const busy = Boolean(installing)
     const hasRearPorts = selectedPart.arkaBaglantilar.length > 0
 
     partStatusBadge.textContent = isInstalled ? 'Takılı' : 'Montaja Hazır'
     partStatusBadge.dataset.tone = isInstalled ? 'accent' : 'support'
-    partCodeBadge.textContent = partSpecs[selectedId] ?? 'ATX'
-    partCardIcon.innerHTML = partIcons[selectedId] ?? ''
+    partCodeBadge.textContent = isCooler ? shelfCards.get('cooler').spec.textContent
+      : isPort ? 'Arka I/O' : partSpecs[selectedId] ?? 'Yonga seti'
+    partCardIcon.innerHTML = partIcons[selectedId] ?? partIcons[selectedPart.detailOf]
     partTitle.textContent = selectedPart.ad
     partSocket.textContent = selectedPart.yuva
     partDuty.textContent = selectedPart.gorev
 
     // Arka bağlantı portları (I/O)
+    partPorts.parentElement.hidden = isPort
+    byId('part-deps-block').hidden = Boolean(selectedPart.detailOf)
     partPorts.replaceChildren()
     if (hasRearPorts) {
       for (const portName of selectedPart.arkaBaglantilar) {
@@ -345,7 +357,13 @@ export function createLabUI(controller) {
       : selectedPart.montajIpucu
 
     const canMountNow = mode !== 'explore' && !isInstalled
-    const showRearShortcut = hasRearPorts && isInstalled
+    const showRearShortcut = hasRearPorts && isInstalled && !isPort
+    coolerSwitch.hidden = !isCooler
+    coolerSwitch.disabled = busy
+    if (isCooler) {
+      const other = state.coolerType === 'air' ? coolers.aio : coolers.air
+      coolerSwitch.textContent = other.ad + ' seç'
+    }
     partInstallBtn.hidden = !canMountNow
     partInstallBtn.disabled = busy
     partInstallBtn.textContent = mode === 'guided'
@@ -354,7 +372,7 @@ export function createLabUI(controller) {
 
     partRearBtn.hidden = !showRearShortcut
     partRearBtn.disabled = busy
-    partCardCta.hidden = !(canMountNow || showRearShortcut)
+    partCardCta.hidden = !(canMountNow || showRearShortcut || isCooler)
   }
 
   function renderWarningCard(state, showWarning) {
@@ -456,7 +474,7 @@ export function createLabUI(controller) {
     const { installing, hoveredPart, feedback, post, mode, exploded, installed } = state
     let nextText = ''
     if (installing) {
-      nextText = parts[installing].ad + ' yuvaya yerleştiriliyor…'
+      nextText = partData(installing, state.coolerType).ad + ' yuvaya yerleştiriliyor…'
     } else if (hoveredPart) {
       nextText = hoveredPart.ad + ' · İncelemek için dokun'
     } else if (feedback?.ok && feedback.message && !post) {
@@ -506,7 +524,7 @@ export function createLabUI(controller) {
     // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
     const coreKey = [
       mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
-      camera ?? '', doorOpen, exploded, postDismissed, warningDismissed, resetNotice,
+      camera ?? '', doorOpen, exploded, state.coolerType, postDismissed, warningDismissed, resetNotice,
     ].join('|')
     if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {
       renderStageCue(state, lastAnyCardOpen)
@@ -582,6 +600,9 @@ export function createLabUI(controller) {
       bentoSubtitle.textContent = 'Yönlendirme kapalıdır; doğru donanım sırasını kendin kur.'
     }
 
+    const coolingCard = shelfCards.get('cooler')
+    coolingCard.name.textContent = state.coolerType === 'air' ? coolers.air.ad : 'Sıvı Soğutma'
+    coolingCard.spec.textContent = state.coolerType === 'air' ? partSpecs.cooler : 'AIO · 240 mm'
     for (const [id, { card, badge }] of shelfCards) {
       const isInstalled = installed.includes(id)
       const isSelected = selectedId === id
@@ -610,10 +631,10 @@ export function createLabUI(controller) {
     }
 
     // Seçili raf parçası için hızlı yerleştirme çubuğu
-    const selectedOnShelf = mode !== 'explore' && selectedId && !installed.includes(selectedId)
+    const selectedOnShelf = mode !== 'explore' && selectedId && !isMounted(selectedId, installed)
     selectionBar.hidden = !selectedOnShelf
     if (selectedOnShelf) {
-      selectionName.textContent = parts[selectedId].ad
+      selectionName.textContent = state.selectedPart.ad
       shelfInstallBtn.disabled = busy
     }
 

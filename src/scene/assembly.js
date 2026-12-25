@@ -44,10 +44,20 @@ export function assemblyScene({ pc, components }, reduced) {
     [id, slots.map(slot => socketSurface(targets, slot))],
   ))
   const fadeShroud = coverFade(pc.getObjectByName('shroud'))
-  const rotors = []
-  pc.traverse(item => {
-    if (item.name === 'rotor') rotors.push(item)
-  })
+  const rotors = pc.getObjectsByProperty('name', 'rotor')
+  let spinning = []
+  function refreshFans() {
+    spinning = []
+    pc.traverseVisible(item => {
+      if (item.name === 'rotor') spinning.push(item)
+    })
+  }
+
+  function setCooler(type) {
+    for (const variant of components.cooler.children) variant.visible = variant.name === type
+    if (powered) refreshFans()
+  }
+
   let active = []
   let guided = false
   let powered = false
@@ -58,6 +68,7 @@ export function assemblyScene({ pc, components }, reduced) {
 
   function power(on) {
     powered = on
+    if (on) refreshFans()
     m.halo.emissiveIntensity = on ? 1.6 : 0
     m.status.emissiveIntensity = on ? 2 : 0
   }
@@ -79,7 +90,7 @@ export function assemblyScene({ pc, components }, reduced) {
     })
   }
 
-  function sync(installed) {
+  function sync(installed, mode) {
     snap = null
     shading = null
     opacity = 1
@@ -90,6 +101,8 @@ export function assemblyScene({ pc, components }, reduced) {
       part.visible = installed.includes(id)
       part.position.fromArray(mounts[id] ?? [0, 0, 0])
     }
+    components.thermal_paste.visible = components.cpu.visible
+    components.sata_hdd.visible = mode === 'explore'
     for (const rotor of rotors) rotor.rotation.z = 0
   }
 
@@ -100,8 +113,11 @@ export function assemblyScene({ pc, components }, reduced) {
     const z = mounts[id]?.[2] ?? 0
     const lift = { motherboard: 40, gpu: 86, psu: 74 }[id] ?? 58
     part.visible = true
+    if (id === 'cpu') components.thermal_paste.visible = true
     snap = transition(reduced.matches ? 0 : 0.82, t => {
-      part.position.z = z + (1 - t) * lift
+      const offset = (1 - t) * lift
+      part.position.z = z + offset
+      if (id === 'cpu') components.thermal_paste.position.z = mounts.thermal_paste[2] + offset
     })
     snap(0)
   }
@@ -109,7 +125,7 @@ export function assemblyScene({ pc, components }, reduced) {
   function update(delta, spreading) {
     time += delta
     if (powered) {
-      for (const rotor of rotors) rotor.rotation.z -= delta * (reduced.matches ? 1 : 13)
+      for (const rotor of spinning) rotor.rotation.z -= delta * (reduced.matches ? 1 : 13)
     }
     if (guided) {
       const intensity = reduced.matches ? 1 : 0.8 + 0.19 * Math.sin(time * 4)
@@ -121,5 +137,5 @@ export function assemblyScene({ pc, components }, reduced) {
     if (snap && !snap(delta)) snap = null
     return moving
   }
-  return { target, sync, insert, power, update, get inserting() { return Boolean(snap) } }
+  return { target, sync, insert, power, setCooler, update, get inserting() { return Boolean(snap) } }
 }

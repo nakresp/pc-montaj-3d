@@ -1,6 +1,5 @@
-import { parts } from '../data/parts.js'
+import { assemblyIds as ids, partData, parts } from '../data/parts.js'
 
-const ids = Object.keys(parts)
 const modes = ['explore', 'guided', 'free']
 
 const reasons = {
@@ -74,7 +73,7 @@ export class AssemblyEngine {
   }
 
   canInstall(id) {
-    if (!Object.hasOwn(parts, id)) return { ok: false, message: 'Raftan bir parça seç.' }
+    if (!ids.includes(id)) return { ok: false, message: 'Raftan bir parça seç.' }
     if (this.#mode === 'explore') return { ok: false, message: 'Parça takmak için bir montaj modu seç.' }
     if (this.#installed.has(id)) return { ok: false, message: 'Bu parça zaten takılı.' }
     const missing = parts[id].bagimliliklar.filter(dep => !this.#installed.has(dep))
@@ -87,12 +86,12 @@ export class AssemblyEngine {
     return { ok: true }
   }
 
-  install(id) {
+  install(id, coolerType) {
     const check = this.canInstall(id)
     if (!check.ok) return check
     this.powerOff()
     this.#installed.add(id)
-    return { ok: true, message: parts[id].ad + ' takıldı.' }
+    return { ok: true, message: partData(id, coolerType).ad + ' takıldı.' }
   }
 
   runPost() {

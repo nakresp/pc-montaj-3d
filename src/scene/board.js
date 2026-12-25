@@ -46,6 +46,17 @@ function powerSocket(board, power, pins, x, y) {
   else label(socket, '24-PIN', 6, 0, -9, 6)
 }
 
+function chipset(board, id, code, x, y, width, height) {
+  const block = group(board, id, x, y, 0)
+  box(block, m.trim, width, height, 5, 0, 0, 2.5, 1.5)
+  for (let dx = 2; dx < width; dx += 4) {
+    box(block, m.graphite, 2.6, height - 2, 5, dx - width / 2, 0, 7, 0.6)
+  }
+  box(block, m.alloy, width - 3, 11, 1.5, 0, 0, 10, 0.6)
+  box(block, m.mint, 2, 9, 1, -width / 2 + 4, 0, 10.6)
+  label(block, code, 9, 1, 0, 10.9, '#19242c')
+}
+
 export function motherboard(parent) {
   const board = group(parent, 'motherboard', ...mounts.motherboard)
   motherboardIO(board)
@@ -99,6 +110,6 @@ export function motherboard(parent) {
   }
   for (const x of [-138, -86, -34]) box(b, m.dark, 41, 7, 9, x, -80, 5)
   disc(b, m.silver, 10, 4, -17, 16, 3)
-  box(b, m.frame, 42, 41, 7, 4, -57, 4, 2)
-  for (let i = 0; i < 8; i++) box(b, m.graphite, 3, 40, 4, -14 + i * 5, -57, 9)
+  chipset(b, 'northbridge', 'NB', -48, 55, 30, 17)
+  chipset(b, 'southbridge', 'SB', 11, 17, 32, 29)
 }

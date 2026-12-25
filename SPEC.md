@@ -41,3 +41,10 @@
 3. **Adım 3 (Montaj Motoru & POST Mantığı):** Bağımlılık kural motoru, yuva vurgulama (*highlight*), snap animasyonları ve Güç/POST arıza teşhis sistemi.
 4. **Adım 4 (Modern Arayüz & Modlar):** Tek ekran laboratuvar arayüzü, Bento parça rafı, Liquid Glass bilgi/POST kartları, `tabular-nums` sayaçlar ve 3 mod geçişi (`frontend-design`).
 5. **Adım 5 (UX Cilası & Doğrulama):** Akıllı tahta/dokunmatik test, `prefers-reduced-motion`, mobil kırılım ve görsel son cila (`impeccable`).
+
+## V2 Adım 1 — Donanım keşfi
+- Anakartta kuzey ve güney köprüleri tarihsel görevlerini göstermek için modellenir. Kartlar modern CPU/PCH mimarisini de açıklar.
+- Arka Panel kamerasında USB-A/C, RJ-45, üç ses jakı ve anakart ile GPU üzerindeki HDMI/DisplayPort çıkışları ayrı incelenir.
+- Termal macun CPU yüzeyinde, 3,5 inç SATA HDD alt ön yuvadadır. Keşifte iki parça da patlatılmış görünümde ayrılır.
+- `controller.setCooler('air' | 'aio')` aynı `cooler` kimliğinde kule tipi veya 240 mm sıvı soğutmayı seçer. `controller.state.coolerType` seçimi bildirir. Başarılı POST seçili soğutmanın fanlarını döndürür.
+- V1'in dokuz montaj adımı ve POST koşulları korunur. Bu adımda macun sürme ve HDD montajı ayrı kullanıcı işlemleri değildir.

@@ -1,5 +1,13 @@
 // Tek tip 1.5px çizgi kalınlığında donanım şema ikonları.
 export const partIcons = {
+  thermal_paste: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <path d="M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13ZM8 15a4 4 0 0 0 4 4"/>
+  </svg>`,
+  sata_hdd: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <rect x="4" y="2" width="16" height="20" rx="2"/>
+    <circle cx="12" cy="10" r="5"/><circle cx="12" cy="10" r="1"/>
+    <path d="M7 18h6m2 0h2"/>
+  </svg>`,
   psu: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="2.5" y="5" width="19" height="14" rx="2" />
     <circle cx="9.5" cy="12" r="4" />
@@ -54,6 +62,8 @@ export const partIcons = {
 }
 
 export const partSpecs = {
+  thermal_paste: 'Isı iletimi',
+  sata_hdd: 'SATA · 1 TB',
   psu: 'ATX · 650 W',
   motherboard: 'ATX · AM5',
   cpu: 'AM5 Soket',

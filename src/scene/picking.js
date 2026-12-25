@@ -1,24 +1,27 @@
 import { Raycaster, Vector2 } from 'three'
+import { parts } from '../data/parts.js'
 import { m } from './geometry.js'
-import { exploration } from '../logic/exploration.js'
 
-export function enablePicking(canvas, camera, pc, components, onPick) {
+export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId) {
   const ray = new Raycaster()
   const pointer = new Vector2()
   const owners = new Map()
   const materials = new Map()
   for (const [id, root] of Object.entries(components)) {
-    const copies = new Map()
     root.traverse(mesh => {
       if (!mesh.isMesh) return
-      owners.set(mesh, id)
+      let node = mesh
+      while (node !== root && !Object.hasOwn(parts, node.name)) node = node.parent
+      const owner = node === root ? id : node.name
+      owners.set(mesh, owner)
+      if (!materials.has(owner)) materials.set(owner, new Map())
+      const copies = materials.get(owner)
       const mat = mesh.material
       if (!mat.emissive || mat === m.halo || mat === m.status) return
       // Aynı malzemeyi kullanan başka parçalar vurgudan etkilenmesin.
       if (!copies.has(mat)) copies.set(mat, mat.clone())
       mesh.material = copies.get(mat)
     })
-    materials.set(id, copies)
   }
 
   const button = pc.getObjectByName('power-button')
@@ -37,20 +40,21 @@ export function enablePicking(canvas, camera, pc, components, onPick) {
   exploration.addEventListener('selectionchange', highlight)
   exploration.addEventListener('hoverchange', highlight)
 
+  const targets = []
   function pick({ clientX, clientY }) {
     const rect = canvas.getBoundingClientRect()
     pointer.set((clientX - rect.left) / rect.width * 2 - 1, 1 - (clientY - rect.top) / rect.height * 2)
     ray.setFromCamera(pointer, camera)
     // Görünür şasi yüzeyleri ışını keser. Camın ve saydam baskıların
     // arkasındaki parça ise gerçek yüzeyinden seçilebilir.
-    const hit = ray.intersectObject(pc).find(({ object }) => {
-      if (object.material.transparent && !object.userData.socket) return false
-      for (let node = object; node; node = node.parent) if (!node.visible) return false
-      return true
+    targets.length = 0
+    pc.traverseVisible(object => {
+      if (object.isMesh && (!object.material.transparent || object.userData.socket)) targets.push(object)
     })
+    const [hit] = ray.intersectObjects(targets, false)
     if (hit?.object.userData.powerButton) return 'power-button'
     if (hit?.object.userData.socket) return 'slot'
-    return owners.get(hit?.object) ?? null
+    return pickId(owners.get(hit?.object) ?? null)
   }
 
   let press = null
@@ -99,7 +103,7 @@ export function enablePicking(canvas, camera, pc, components, onPick) {
     if (position && (dirty || moving)) {
       const hit = pick(position)
       canvas.style.cursor = hit ? 'pointer' : ''
-      exploration.hover(Object.hasOwn(components, hit) ? hit : null)
+      exploration.hover(Object.hasOwn(parts, hit) ? hit : null)
     }
     dirty = false
   }

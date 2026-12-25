@@ -23,3 +23,8 @@
 - Varsayılan yapay zeka şablonu (beyaz zemin + mor gradyan + klişe kartlar) üretme.
 - İstenmeden ağır fizik motoru veya gereksiz UI kütüphaneleri ekleme.
 - Mobilde veya akıllı tahtada taşan sabit genişlikler (`fixed px`) bırakma.
+
+## Çıktı ve Token Tasarrufu Kuralı
+- Uzun giriş, teorik açıklama ve satır satır kod anlatımı yapma.
+- Görev bitince yalnızca değişen dosya adlarını ve en fazla 4 maddelik kısa özet yaz.
+- Kodu kısaltma veya özellik atlama; yalnızca sohbet çıktısını kısa tut.

@@ -73,10 +73,21 @@ function shroud(body) {
   window.lineTo(-187, -144)
   window.closePath()
   face.holes.push(window)
+  const bay = new THREE.Path()
+  bay.moveTo(36, -194)
+  bay.lineTo(150, -194)
+  bay.lineTo(150, -146)
+  bay.lineTo(36, -146)
+  bay.closePath()
+  face.holes.push(bay)
+  for (const x of [40, 146]) {
+    box(body, m.trim, 4, 40, 163, x, -170, 15, 1)
+    box(body, m.graphite, 13, 4, 163, x, -185, 15, 1)
+  }
   mesh(body, new THREE.ExtrudeGeometry(face, {
     depth: 3, bevelThickness: 1, bevelSize: 1, bevelSegments: 2,
   }), m.frame, 0, 0, 98)
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < 10; i++) {
     box(body, m.dark, 3.4, 45, 1, -27 + i * 6, -171, 102.1, 0.5).rotation.z = -0.41
   }
   box(body, m.trim, 392, 3, 2, -6, -129, 102)
