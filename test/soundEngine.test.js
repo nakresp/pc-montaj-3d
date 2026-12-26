@@ -4,7 +4,7 @@ import { createSoundEngine } from '../src/audio/soundEngine.js'
 import { assemblyIds } from '../src/data/parts.js'
 
 // Gerçek zaman beklemeden Web Audio'ya iletilen başlangıç ve bitişleri ölç.
-function setup() {
+function setup(initialState = 'running') {
   const events = new EventTarget()
   const contexts = []
   const sources = []
@@ -20,9 +20,18 @@ function setup() {
     sources.push(item)
     return item
   }
-  class Audio {
-    constructor() { contexts.push(this) }
-    state = 'running'
+  class Audio extends EventTarget {
+    constructor() {
+      super()
+      contexts.push(this)
+    }
+    state = initialState
+    resumes = 0
+    async resume() {
+      this.resumes++
+      this.state = 'running'
+      this.dispatchEvent(new Event('statechange'))
+    }
     currentTime = 0
     sampleRate = 48000
     createOscillator = source
@@ -38,9 +47,69 @@ function setup() {
       return { ...node(), gain }
     }
   }
-  const sound = createSoundEngine(events, Audio)
-  return { sound, contexts, sources, interact: () => events.dispatchEvent(new Event('keydown')) }
+  const sound = createSoundEngine({ defaultView: events }, Audio)
+  return { sound, contexts, sources, interact: (type = 'keydown') => events.dispatchEvent(new Event(type)) }
 }
+
+test('İlk dokunma, işaretçi veya tuş olayı askıdaki ses bağlamını açar', () => {
+  for (const type of ['touchstart', 'pointerdown', 'keydown']) {
+    const { sound, contexts, interact } = setup('suspended')
+    sound.effect('click')
+    assert.equal(contexts.length, 0)
+    interact(type)
+    interact(type)
+    assert.equal(contexts.length, 1)
+    assert.equal(contexts[0].resumes, 1)
+  }
+})
+
+test('Yeni bir etkileşim olmadan montaj, POST ve fan duraklatılan sesi sürdürür', () => {
+  const { sound, contexts, interact } = setup()
+  interact()
+  const [ctx] = contexts
+  ctx.state = 'suspended'
+  sound.effect('snap')
+  assert.equal(ctx.resumes, 1)
+  ctx.state = 'interrupted'
+  sound.post({ ok: true }, assemblyIds)
+  assert.equal(ctx.resumes, 2)
+  sound.setMuted(true)
+  ctx.state = 'suspended'
+  sound.setMuted(false)
+  assert.equal(ctx.resumes, 3)
+})
+
+test('Tarayıcı sürdürmeyi reddederse sonraki etkileşim aynı bağlamı yeniden dener', async () => {
+  const { contexts, interact } = setup()
+  interact()
+  const [ctx] = contexts
+  ctx.state = 'suspended'
+  ctx.dispatchEvent(new Event('statechange'))
+  const resume = ctx.resume
+  ctx.resume = async () => { throw new Error('NotAllowedError') }
+  interact()
+  await Promise.resolve()
+  ctx.resume = resume
+  interact()
+  assert.equal(contexts.length, 1)
+  assert.equal(ctx.state, 'running')
+})
+
+test('Beklemedeki resume isteği ikinci dokunmayı engellemez', () => {
+  const { contexts, interact } = setup()
+  interact('touchstart')
+  const [ctx] = contexts
+  ctx.state = 'suspended'
+  ctx.dispatchEvent(new Event('statechange'))
+  const resume = ctx.resume
+  let finish
+  ctx.resume = () => new Promise(resolve => { finish = resolve })
+  interact('touchstart')
+  ctx.resume = resume
+  interact('touchstart')
+  assert.equal(ctx.state, 'running')
+  finish()
+})
 
 test('İlk etkileşim tek ses bağlamı açar, sessiz mod fanı ve sıradaki bipleri keser', () => {
   const { sound, contexts, sources, interact } = setup()
