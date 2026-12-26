@@ -71,6 +71,25 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     })
   }
 
+  // Balonlar için CSS pikseli, pencereye göre. Kamera hareketinde yeniden hesaplanır.
+  function projectToScreen(object) {
+    if (!object) return null
+    for (let item = object; item; item = item.parent) {
+      if (!item.visible) return null
+      if (item === pc) break
+      if (!item.parent) return null
+    }
+    const box = new Box3()
+    visibleBounds(object, box)
+    if (box.isEmpty()) return null
+    camera.updateWorldMatrix(true, false)
+    const point = box.getCenter(new Vector3()).project(camera)
+    if (![point.x, point.y, point.z].every(n => Math.abs(n) <= 1)) return null
+    const { left, top, width, height } = canvas.getBoundingClientRect()
+    if (!width || !height) return null
+    return { x: left + (point.x + 1) * width / 2, y: top + (1 - point.y) * height / 2 }
+  }
+
   function framePart(id, object) {
     const box = new Box3()
     visibleBounds(object, box)
@@ -209,5 +228,5 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     resized = false
     return moving || rotated
   }
-  return { select, focus, zoom, resize, update, setExploded, get portrait() { return camera.aspect < 1.05 } }
+  return { select, focus, projectToScreen, zoom, resize, update, setExploded, get portrait() { return camera.aspect < 1.05 } }
 }

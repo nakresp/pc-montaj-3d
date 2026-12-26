@@ -92,6 +92,7 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
   let hasStorage = false
   let diskLight = false
   let sincePost = 0
+  let rampSeconds = 0
   let nextBlink = 0
   let coolerLifted = false
   let time = 0
@@ -107,19 +108,19 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
     hddLed.emissiveIntensity = diskLight ? 2.8 * level : 0
   }
 
-  function power(on, storage = false) {
+  function power(on, storage = false, autoShutdownMs = 0) {
     powered = on
     if (on) refreshFans()
     hasStorage = on && storage
     diskLight = hasStorage
     sincePost = 0
+    rampSeconds = autoShutdownMs / 1000
     nextBlink = reduced.matches ? 0.5 : 0.12
     setPowerLevel(on ? 1 : 0)
   }
 
-  function activity(delta) {
+  function activity() {
     // POST taraması hızlıdır. Sonrasında yalnızca durum değişirken yeni süre seçilir.
-    sincePost += delta
     if (sincePost < nextBlink) return
     diskLight = !diskLight
     const scanning = sincePost < 1.2
@@ -157,8 +158,11 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
     battery.visible = fault?.cmosBatteryInstalled ?? true
     // HDD kızakta kalır, yalnızca iki kablo güzergâhı devreden çıkar.
     syncCables(fault?.sataConnected === false ? installed.filter(id => id !== 'sata_hdd') : installed)
-    const loose = fault?.looseRam
-    if (loose) components[loose].position.z = mounts[loose][2] + 5
+    for (const id of ['ram1', 'ram2']) {
+      const loose = fault?.looseRam === id
+      components[id].position.z = mounts[id][2] + (loose ? 6 : 0)
+      components[id].rotation.x = loose ? 0.085 : 0
+    }
   }
 
   function sync(state) {
@@ -197,11 +201,14 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
     snap(0)
   }
 
-  function update(delta, spreading) {
+  function update(delta, spreading, elapsed = delta) {
     time += delta
     if (powered) {
-      for (const rotor of spinning) rotor.rotation.z -= delta * (reduced.matches ? 1 : 13) * level
-      if (hasStorage && level === 1) activity(delta)
+      sincePost += rampSeconds ? elapsed : delta
+      const ramp = rampSeconds ? Math.min(1, sincePost / rampSeconds) : 0
+      const speed = reduced.matches ? 1 : 13 + 25 * ramp
+      for (const rotor of spinning) rotor.rotation.z -= delta * speed * level
+      if (hasStorage && level === 1) activity()
     }
     if (guided) {
       const intensity = reduced.matches ? 1 : 0.8 + 0.19 * Math.sin(time * 4)

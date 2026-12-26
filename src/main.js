@@ -38,9 +38,10 @@ function start() {
 
   let last = performance.now()
   renderer.setAnimationLoop(now => {
-    const delta = Math.min((now - last) / 1000, 0.1)
+    // Düşük FPS'te animasyon adımı sınırlı kalır, ısınma sayacı gerçek süreyi izler.
+    const elapsed = Math.max(0, (now - last) / 1000)
     last = now
-    const { shadowDirty, pickingDirty } = runtime.update(delta)
+    const { shadowDirty, pickingDirty } = runtime.update(Math.min(elapsed, 0.1), elapsed)
     if (shadowDirty) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
     runtime.updatePicking(pickingDirty)

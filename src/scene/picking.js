@@ -3,19 +3,21 @@ import { frontPorts, parts } from '../data/parts.js'
 import { portTypes } from '../logic/peripherals.js'
 import { m } from './geometry.js'
 
-export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail, devices) {
+export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail, devices, canAct) {
   const ray = new Raycaster()
   const pointer = new Vector2()
   const owners = new Map()
   const materials = new Map()
   const roots = Object.entries({ ...components, ...devices })
+  const monitorPlug = pc.getObjectByName('monitor-plug')
+  roots.push(['monitor-plug', monitorPlug])
   roots.push(['power', pc.getObjectByName('power-plugs')])
   for (const id of Object.keys(frontPorts)) roots.push([id, pc.getObjectByName(id)])
   for (const [id, root] of roots) {
     root.traverse(mesh => {
       if (!mesh.isMesh) return
       let node = mesh
-      while (node !== root && !Object.hasOwn(parts, node.name)) node = node.parent
+      while (node !== root && !node.userData.ramSlot && !Object.hasOwn(parts, node.name)) node = node.parent
       const owner = mesh.userData.portId ?? (node === root ? id : node.name)
       owners.set(mesh, owner)
       if (!materials.has(owner)) materials.set(owner, new Map())
@@ -37,12 +39,19 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
   let available = new Set()
   function highlight() {
     const { selectedId, hoveredId } = exploration.state
+    const active = selectedId && canAct(selectedId)
+    const hover = hoveredId && canAct(hoveredId)
     for (const [id, copies] of materials) {
-      const type = portTypes[id] ?? id
+      const port = id === 'monitor-plug' ? monitorPlug.userData.portId : id
+      const type = id.endsWith('-slot') ? pickId(id) : portTypes[port] ?? port
+      const selected = type === selectedId || (id === 'monitor-plug' && selectedId === 'monitor')
+      const hovered = type === hoveredId || (id === 'monitor-plug' && hoveredId === 'monitor')
       for (const [original, copy] of copies) {
         copy.emissive.copy(original.emissive)
-        if (type === selectedId || available.has(id)) copy.emissive.setHex(0x108d78)
-        else if (type === hoveredId) copy.emissive.setHex(0x75501f)
+        if (selected && active) copy.emissive.setHex(0x00b997)
+        else if (hovered && hover) copy.emissive.setHex(0xc77c16)
+        else if (selected || available.has(id)) copy.emissive.setHex(0x108d78)
+        else if (hovered) copy.emissive.setHex(0x75501f)
       }
     }
   }
@@ -61,7 +70,7 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
       if (object.isMesh && (!object.material.transparent || object.userData.socket)) targets.push(object)
     })
     const [hit] = ray.intersectObjects(targets, false)
-    if (hit?.object.userData.panelButton) return hit.object.userData.panelButton
+    if (hit?.object.userData.panelButton) return pickId(hit.object.userData.panelButton)
     if (hit?.object.userData.socket) return 'slot'
     const port = hit?.object.userData.portId
     const id = pickId(port ? portTypes[port] : owners.get(hit?.object) ?? null)

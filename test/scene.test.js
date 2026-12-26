@@ -27,8 +27,8 @@ function lab(reduced = true) {
   const computer = createComputer(new Scene())
   const runtime = createController(computer, camera, canvas, { matches: reduced })
   runtime.resize(1000, 800, 800)
-  function frame(delta = 1 / 60) {
-    runtime.update(delta)
+  function frame(delta = 1 / 60, elapsed = delta) {
+    runtime.update(delta, elapsed)
     computer.pc.updateMatrixWorld()
     camera.updateMatrixWorld()
   }
@@ -43,7 +43,7 @@ function lab(reduced = true) {
     }
     return runtime.api.state.selectedId
   }
-  return { ...computer, api: runtime.api, camera, canvas, frame, click }
+  return { ...computer, api: runtime.api, camera, canvas, frame, click, updatePicking: runtime.updatePicking }
 }
 
 test('Odak parça merkezini izler, yakınlaştırma kasaya girmez ve hazır açılar geri döner', () => {
@@ -822,4 +822,158 @@ test('V4 vaka geçişi bekleyen işlemleri iptal eder, eski modların raf ve kab
     assert.equal(api.performFaultAction('psu', 'switch-on').ok, false)
     assert.ok(api.triggerPower().noPower)
   }
+})
+
+test('V4 monitörü hatayı korur, başarılı POST dışında hazır ekranına geçmez', t => {
+  const { api, frame, pc } = lab()
+  const draw = t.mock.method(context, 'fillText')
+  const lines = () => draw.mock.calls.map(call => call.arguments[0])
+  for (const [scenario, status, title] of [
+    ['display-wrong-port', 'no-signal', 'NO SIGNAL'],
+    ['cmos-battery', 'cmos-error', 'CMOS Checksum Error'],
+    ['sata-unplugged', 'no-boot-device', 'No Bootable Device Found'],
+  ]) {
+    api.startFaultScenario(scenario)
+    assert.equal(api.state.monitorStatus, 'off')
+    draw.mock.resetCalls()
+    api.triggerPower()
+    assert.equal(api.state.camera, 'desk')
+    assert.equal(api.getPeripheralState().monitorStatus, status)
+    assert.ok(lines().includes(title))
+    if (status === 'cmos-error') assert.ok(lines().includes('Tarih ve saat sıfırlandı.'))
+    const map = pc.getObjectByName('monitor-screen').material.map
+    const version = map.version
+    frame(2)
+    api.revealFaultHint()
+    assert.equal(api.state.monitorStatus, status)
+    assert.equal(map.version, version)
+    const { partId, actionId } = faultScenarios.find(item => item.id === scenario).solution.actions[0]
+    api.performFaultAction(partId, actionId)
+    assert.equal(api.state.monitorStatus, 'off')
+    assert.equal(api.triggerPower().monitorScreen, 'post-ok')
+    assert.equal(api.state.monitorStatus, 'bios')
+    frame(1.65)
+    assert.equal(api.state.monitorStatus, 'ready')
+    assert.ok(lines().includes('SİSTEM HAZIR'))
+    api.disconnectPowerCable()
+    assert.equal(api.state.monitorStatus, 'off')
+  }
+  for (const id of ['ram-unseated', 'psu-no-power', 'thermal-overheat']) {
+    api.startFaultScenario(id)
+    api.focusDeskView()
+    draw.mock.resetCalls()
+    api.triggerPower()
+    frame(6)
+    assert.equal(api.state.monitorStatus, 'off')
+    assert.deepEqual(lines(), [])
+  }
+})
+
+test('V4 parça izdüşümleri altı vakada gerçek tıklama, vurgu ve işlem sonrası kapanmayı destekler', () => {
+  const { api, pc, components, canvas, frame, updatePicking } = lab()
+  const bounds = { left: 47, top: 89, width: 1000, height: 800 }
+  canvas.getBoundingClientRect = () => bounds
+  const selections = []
+  const unsubscribe = api.subscribe(state => selections.push(state.faultSelection))
+  const colors = node => {
+    const result = new Set()
+    node.traverseVisible(item => result.add(item.material?.emissive?.getHex()))
+    return result
+  }
+  function pointer(type, { x, y }) {
+    canvas.dispatchEvent(Object.assign(new Event(type), {
+      pointerId: 2, button: 0, buttons: 0, isPrimary: true, pointerType: 'mouse', clientX: x, clientY: y,
+    }))
+  }
+  assert.equal(api.projectPartToScreen('unknown'), null)
+  for (const scenario of faultScenarios) {
+    api.startFaultScenario(scenario.id)
+    api.setCamera(scenario.focusCamera)
+    frame()
+    assert.equal(api.state.faultSelection, null)
+    if (scenario.id === 'ram-unseated') assert.notEqual(components.ram1.rotation.x, 0)
+    if (scenario.id === 'psu-no-power') assert.equal(pc.getObjectByName('psu-switch-marker').position.x, 6)
+    if (scenario.id === 'display-wrong-port') assert.equal(pc.getObjectByName('monitor-plug').userData.portId, 'motherboard_hdmi')
+    for (const { partId, actionId } of scenario.solution.actions) {
+      const target = partId === 'thermal_paste' || (partId === 'cooler' && actionId === 'install') ? 'cpu' : partId
+      const pos = api.projectPartToScreen(target)
+      assert.ok(pos && pos.x >= bounds.left && pos.y >= bounds.top, target)
+      pointer('pointermove', pos)
+      updatePicking(true)
+      const picked = target === 'monitor' ? 'motherboard_hdmi' : target
+      assert.equal(api.state.hoveredId, picked)
+      const mesh = target === 'monitor' ? pc.getObjectByName('monitor-plug')
+        : target === 'ram1' && actionId === 'install' ? pc.getObjectByName('ram1-slot') : pc.getObjectByName(target)
+      assert.ok(colors(mesh).has(0xc77c16), picked)
+      pointer('pointerdown', pos)
+      pointer('pointerup', pos)
+      const selection = selections.at(-1)
+      assert.equal(selection?.partId, picked)
+      assert.ok(colors(mesh).has(0x00b997), picked)
+      assert.equal(selection.actions.length, 1)
+      assert.equal(selection.actions[0].id, actionId)
+      assert.ok(api.projectPartToScreen())
+      assert.ok(api.performFaultAction(selection.partId, selection.actions[0].id).ok)
+      assert.equal(selections.at(-1), null)
+      assert.equal(api.projectPartToScreen(), null)
+      if (partId === 'cooler' && actionId === 'remove') {
+        assert.equal(components.thermal_paste.visible, false)
+        assert.equal(components.cooler.visible, false)
+      }
+      if (actionId === 'apply') assert.equal(components.thermal_paste.visible, true)
+      frame()
+    }
+    assert.equal(components.ram1.rotation.x, 0)
+    assert.equal(pc.getObjectByName('psu-switch-marker').position.x, -6)
+    assert.equal(pc.getObjectByName('monitor-plug').userData.portId, 'gpu_hdmi')
+    assert.equal(api.triggerPower().faultResolved, true)
+  }
+  unsubscribe()
+  api.setMode('explore')
+  api.selectPart('ram1')
+  assert.equal(api.state.faultSelection, null)
+})
+
+test('Isınma kapanışı bir kez bildirilir, erken durdurma ve Reset önceki süreyi siler', () => {
+  const { api, frame, pc } = lab(false)
+  const rotor = pc.getObjectByName('cpu-fan').getObjectByName('rotor')
+  const led = pc.getObjectByName('power-led').material
+  const shutdowns = new Set()
+  api.subscribe(({ feedback }) => { if (feedback?.autoShutdown) shutdowns.add(feedback) })
+  for (const stop of [api.powerOff, api.disconnectPowerCable, api.togglePsuSwitch, api.reset, () => api.setMode('free')]) {
+    api.startFaultScenario('thermal-overheat')
+    api.triggerPower()
+    frame(4.9)
+    stop()
+    frame(6)
+    assert.equal(api.state.post, null)
+    assert.equal(led.emissiveIntensity, 0)
+    assert.equal(shutdowns.size, 0)
+  }
+  api.startFaultScenario('thermal-overheat')
+  api.triggerPower()
+  frame(4.9)
+  assert.ok(api.triggerReset().ok)
+  assert.equal(led.emissiveIntensity, 0)
+  frame(0.5)
+  assert.equal(api.state.post.beepPattern, 'overheat-ramp')
+  const initial = rotor.rotation.z
+  frame(0.1)
+  const early = initial - rotor.rotation.z
+  frame(4.7)
+  const before = rotor.rotation.z
+  frame(0.1)
+  assert.ok(before - rotor.rotation.z > early)
+  assert.equal(shutdowns.size, 0)
+  frame(0.1)
+  assert.equal(api.state.post, null)
+  assert.equal(api.state.feedback.reason, 'thermal-overheat')
+  assert.equal(led.emissiveIntensity, 0)
+  const stopped = rotor.rotation.z
+  frame(6)
+  assert.equal(rotor.rotation.z, stopped)
+  assert.equal(shutdowns.size, 1)
+  api.triggerPower()
+  frame(0.1, 5)
+  assert.equal(shutdowns.size, 2)
 })

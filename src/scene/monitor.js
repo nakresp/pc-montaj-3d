@@ -23,11 +23,11 @@ export function monitorScreen(monitor) {
     ctx.fillRect(x, y, width, height)
   }
 
-  function text(value, x, y, size, color = '#e7f5fc', align = 'left') {
+  function text(value, x, y, size, color = '#e7f5fc', align = 'left', family = 'system-ui, sans-serif') {
     ctx.textAlign = align
     ctx.fillStyle = color
-    ctx.font = 'bold ' + size + 'px system-ui, sans-serif'
-    ctx.fillText(value, x, y)
+    ctx.font = 'bold ' + size + 'px ' + family
+    ctx.fillText(value, x, y, align === 'center' ? 1160 : align === 'right' ? x : 1220 - x)
   }
 
   function draw(next) {
@@ -37,8 +37,18 @@ export function monitorScreen(monitor) {
     if (status === 'off') return
     if (status === 'no-signal') {
       rect(500, 244, 280, 10, '#efb768')
-      text('SİNYAL YOK (NO SIGNAL)', 640, 365, 74, '#f4c884', 'center')
-      text('Görüntü kablosunu ve çıkışı kontrol et.', 640, 452, 44, '#bbcad8', 'center')
+      text('NO SIGNAL', 640, 383, 112, '#ffce77', 'center')
+      text('Görüntü kablosunu ve portu kontrol et.', 640, 475, 52, '#e7f5fc', 'center')
+      return
+    }
+    if (status === 'cmos-error' || status === 'no-boot-device') {
+      const cmos = status === 'cmos-error'
+      const title = cmos ? 'CMOS Checksum Error' : 'No Bootable Device Found'
+      const detail = cmos ? 'Tarih ve saat sıfırlandı.' : 'Önyükleme diski algılanmadı.'
+      rect(64, 180, 1152, 4, '#869eb5')
+      text('BIOS / POST', 64, 145, 52, '#c8dbec', 'left', 'monospace')
+      text(title, 64, 346, 78, '#ffada3', 'left', 'monospace')
+      text(detail, 64, 456, 58, '#eef6ff', 'left', 'monospace')
       return
     }
     const mint = '#52e6c5'
@@ -69,7 +79,11 @@ export function monitorScreen(monitor) {
     const changed = links !== connections
     post = state.post
     links = connections
-    if (!signal) {
+    const screen = post?.monitorScreen
+    if (screen && screen !== 'post-ok') {
+      remaining = 0
+      if (screen !== status) draw(screen)
+    } else if (!signal) {
       remaining = 0
       const next = powered ? 'no-signal' : 'off'
       if (next !== status) draw(next)

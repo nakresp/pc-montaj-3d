@@ -41,8 +41,11 @@ export function createController(computer, camera, canvas, reduced) {
 
   function state() {
     const snapshot = engine.state
+    const partId = exploration.state.selectedId
+    const actions = snapshot.fault && partId && !pending ? engine.getFaultPartActions(partId) : []
     return {
       ...snapshot, ...exploration.state, camera: view, focusedId, doorOpen: open,
+      faultSelection: actions.length ? { partId, actions } : null,
       phase: powerTransition?.phase ?? snapshot.phase, shutdownPrompt,
       installing: pending?.id ?? null, feedback, muted: sound.isMuted(),
       deskMode, peripherals: connections().links, monitorStatus: desk.screen.status,
@@ -114,6 +117,17 @@ export function createController(computer, camera, canvas, reduced) {
     if (!object) return false
     for (let item = object; item; item = item.parent) if (!item.visible) return false
     return rig.focus(id, object)
+  }
+
+  function projectPartToScreen(id = exploration.state.selectedId) {
+    if (!id) return null
+    let object = pc.getObjectByName(id)
+    if (id === 'monitor') object = pc.getObjectByName(desk.visible ? 'monitor-screen' : 'monitor-plug')
+    // Disk merkezi sac kapağın arkasında kalır. İki ön vidanın ortası açıktadır.
+    if (id === 'sata_hdd') object = object.getObjectByName('mounting-screws')
+    if (id === 'psu' && view === 'rear') object = pc.getObjectByName('psu-switch')
+    if ((id === 'ram1' || id === 'ram2') && !object.visible) object = pc.getObjectByName(id + '-slot')
+    return rig.projectToScreen(object)
   }
 
   function setCooler(type) {
@@ -192,7 +206,7 @@ export function createController(computer, camera, canvas, reduced) {
     if (check.ok && id !== exploration.state.selectedId) sound.effect('click')
     if (id === 'thermal_paste' || exploration.state.selectedId === 'thermal_paste') changed = true
     exploration.select(check.ok ? id : null)
-    const target = onShelf && check.ok ? id : null
+    const target = onShelf && check.ok && mode !== 'troubleshoot' ? id : null
     assembly.target(target, mode === 'guided', id === 'psu' && !exploration.state.exploded)
     if (target) {
       setDoor(true)
@@ -295,16 +309,18 @@ export function createController(computer, camera, canvas, reduced) {
     if (powerTransition || shutdownPrompt) return switching
     if (pending) return report(busy)
     const { selectedId } = exploration.state
-    if (selectedId && engine.mode !== 'explore' && !isMounted(selectedId, engine.state.installed)) {
+    if (selectedId && engine.mode !== 'explore' &&
+        (engine.mode === 'troubleshoot' || !isMounted(selectedId, engine.state.installed))) {
       exploration.select(null)
       assembly.target(null)
       changed = true
     }
     const result = engine.runPost()
-    if (result.faultResolved === false) sound.stop()
-    else sound.post(result, engine.state.installed)
-    assembly.power(result.fansSpin ?? result.ok, result.hasStorage)
-    if (result.ok && !exploration.state.exploded) {
+    sound.post(result, engine.state.installed)
+    assembly.power(result.fansSpin ?? result.ok, result.hasStorage, result.autoShutdownMs)
+    if (result.monitorScreen && result.monitorScreen !== 'off') {
+      if (!desk.visible) setCamera('desk')
+    } else if (result.ok && !exploration.state.exploded) {
       if (deskMode && !desk.visible) setCamera('desk')
       else if (!deskMode && view !== 'front') setCamera('general')
     }
@@ -331,7 +347,8 @@ export function createController(computer, camera, canvas, reduced) {
   function triggerReset() {
     if (powerTransition || shutdownPrompt) return switching
     if (pending) return busy
-    if (engine.state.phase !== 'running') {
+    const { phase, post } = engine.state
+    if (phase !== 'running' && !post?.fansSpin) {
       return report({ ok: false, message: 'Sistem kapalıyken Reset düğmesi çalışmaz.' })
     }
     engine.powerOff()
@@ -375,14 +392,20 @@ export function createController(computer, camera, canvas, reduced) {
     if (hit === 'slot') return install()
     const id = exploration.state.selectedId
     if (port && isDevice(id)) return connectPeripheral(id, port)
-    if (engine.mode !== 'explore' && id && !isMounted(id, engine.state.installed) && hit) {
+    if (engine.mode !== 'explore' && engine.mode !== 'troubleshoot' && id && !isMounted(id, engine.state.installed) && hit) {
       return report({ ok: false, message: 'Bu yuva seçtiğin parçaya uygun değil.' })
     }
     selectPart(hit)
   }
 
   function pickId(id) {
-    if (engine.mode === 'troubleshoot' && id === 'cmos_battery') return id
+    const diagnosing = engine.mode === 'troubleshoot'
+    if (id === 'ram1-slot' || id === 'ram2-slot') return diagnosing ? id.slice(0, 4) : 'motherboard'
+    if (diagnosing) {
+      if (id === 'cmos_battery' || id === 'motherboard_hdmi' || id === 'motherboard_dp') return id
+      if (id === 'psu-switch' && !engine.state.psuSwitchOn) return 'psu'
+      if (id === 'thermal_paste') return 'cpu'
+    }
     const owner = parts[id]?.detailOf
     if (!owner) return id
     if (owner === 'desk' || (isDevice(exploration.state.selectedId) && (owner === 'chassis' || Object.hasOwn(rearPorts, id)))) return id
@@ -393,15 +416,16 @@ export function createController(computer, camera, canvas, reduced) {
 
   const picking = enablePicking(canvas, camera, computer, exploration, onPick, pickId, (id, instance) => {
     if (engine.mode === 'explore') focusPart(id, instance)
-  }, desk.devices)
+  }, desk.devices, id => engine.getFaultPartActions(id).length > 0)
   assembly.sync(engine.state)
   desk.screen.sync(engine.state, connections().links)
 
-  function update(delta) {
-    if (engine.advanceFault(delta * 1000)) {
-      sound.stop()
+  function update(delta, elapsed = delta) {
+    if (engine.advanceFault(elapsed * 1000)) {
+      sound.stop(0)
+      sound.effect('shutdown')
       assembly.power(false)
-      feedback = null
+      feedback = { autoShutdown: true, reason: 'thermal-overheat', message: 'Sistem aşırı ısınma nedeniyle kapandı.' }
       notify()
     }
     if (desk.screen.update(delta)) notify()
@@ -417,7 +441,7 @@ export function createController(computer, camera, canvas, reduced) {
     }
     if (swing && !swing(delta)) swing = null
     const moving = engine.mode === 'explore' && spread(delta, exploration.state.exploded, rig)
-    const assembling = assembly.update(delta, moving)
+    const assembling = assembly.update(delta, moving, elapsed)
     if (pending && !assembly.inserting) {
       const { id, resolve } = pending
       pending = null
@@ -445,7 +469,7 @@ export function createController(computer, camera, canvas, reduced) {
     },
     setMode(mode) { engine.setMode(mode); sync() },
     reset(options) { engine.reset(options); sync() },
-    startFaultScenario, revealFaultHint,
+    startFaultScenario, revealFaultHint, projectPartToScreen,
     getFaultPartActions: id => engine.getFaultPartActions(id),
     performFaultAction: (id, action) => changeHardware(() => engine.performFaultAction(id, action, exploration.state.coolerType)),
     canInstall: id => engine.canInstall(id),

@@ -165,9 +165,11 @@ export function motherboard(parent) {
   for (const x of [-37, 37]) for (const y of [-37, 37]) screw(socket, x, y, 1)
   for (const slot of ['ram1', 'ram2']) {
     const [x, y] = mounts[slot]
-    box(b, m.dark, 8, 139, 9, x, y, 4.5)
-    box(b, m.gold, 2.4, 132, 1, x, y, 9)
-    for (const sign of [-1, 1]) box(b, m.white, 8, 7, 14, x, y + sign * 70, 7, 1)
+    const socket = group(b, slot + '-slot', x, y, 0)
+    socket.userData.ramSlot = slot
+    box(socket, m.dark, 8, 139, 9, 0, 0, 4.5)
+    box(socket, m.gold, 2.4, 132, 1, 0, 0, 9)
+    for (const sign of [-1, 1]) box(socket, m.white, 8, 7, 14, 0, sign * 70, 7, 1)
   }
   box(b, m.dark, 8, 24, 7, -126, 34, 3.5)
   disc(b, m.gold, 3, 6, -44, 34, 3)
