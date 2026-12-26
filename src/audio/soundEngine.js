@@ -22,13 +22,33 @@ export function createSoundEngine(events, Audio = globalThis.AudioContext ?? glo
   let running = false
   let fan = null
   const voices = new Set()
-  const gestures = ['pointerdown', 'touchend', 'keydown', 'click']
+  const target = events.defaultView ?? events
+  const gestures = ['pointerdown', 'touchstart', 'touchend', 'keydown', 'click']
+
+  function listenForGesture() {
+    if (context?.state === 'running' || context?.state === 'closed') return
+    for (const event of gestures) {
+      target.addEventListener(event, unlock, { once: true, capture: true, passive: true })
+    }
+  }
+
+  // Montaj animasyonu bittiğinde ilk etkileşimin üzerinden zaman geçmiş olabilir.
+  async function resumeIfNeeded() {
+    if (context.state !== 'suspended' && context.state !== 'interrupted') return
+    try {
+      await context.resume()
+    } catch {
+      // Tarayıcı yeni bir kullanıcı etkileşimi isteyebilir.
+      listenForGesture()
+    }
+  }
 
   function unlock() {
     if (context?.state === 'running') return
     try {
       if (!context) {
         context = new Audio()
+        context.addEventListener('statechange', listenForGesture)
         master = context.createGain()
         master.gain.value = muted ? 0 : 1
         master.connect(context.destination)
@@ -36,16 +56,17 @@ export function createSoundEngine(events, Audio = globalThis.AudioContext ?? glo
         const data = noise.getChannelData(0)
         for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
       }
-      if (context.state !== 'running') context.resume().catch(() => {})
+      resumeIfNeeded()
+      // İlk istek beklemede kalırsa aynı türden sonraki hareketi de yakala.
+      listenForGesture()
       if (running) startFan()
     } catch {
       // Tarayıcı ses başlatmayı reddederse montaj ve POST çalışmaya devam eder.
       context = null
+      listenForGesture()
     }
   }
-  if (Audio) {
-    for (const event of gestures) events.addEventListener(event, unlock, { capture: true, passive: true })
-  }
+  if (Audio) listenForGesture()
 
   function filteredNoise(frequency, loop = false) {
     const source = context.createBufferSource()
@@ -92,6 +113,7 @@ export function createSoundEngine(events, Audio = globalThis.AudioContext ?? glo
 
   function effect(kind, delay = 0) {
     if (!context || muted) return
+    resumeIfNeeded()
     switch (kind) {
       case 'snap':
         hiss(3200, delay, 0.055, 0.21, 0.001)
@@ -117,6 +139,7 @@ export function createSoundEngine(events, Audio = globalThis.AudioContext ?? glo
 
   function startFan() {
     if (!context || muted || fan) return
+    resumeIfNeeded()
     const { source, filter } = filteredNoise(280, true)
     const gain = context.createGain()
     gain.gain.setValueAtTime(0, context.currentTime)
@@ -157,6 +180,7 @@ export function createSoundEngine(events, Audio = globalThis.AudioContext ?? glo
     stop()
     running = result.ok
     if (!context || muted) return
+    resumeIfNeeded()
     const code = postCode(result, installed)
     if (code === 'noPower') return effect('click')
     let delay = 0
