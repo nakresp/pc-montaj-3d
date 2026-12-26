@@ -1,7 +1,48 @@
 import { assemblyIds, coolers, isMounted, partData, parts, peripherals, rearPorts } from '../data/parts.js'
-import { portName } from '../logic/peripherals.js'
+import { portName, portTypes } from '../logic/peripherals.js'
 import { views } from '../data/views.js'
 import { partIcons, partSpecs } from './icons.js'
+
+const cameraOrder = ['general', 'board', 'psu', 'gpu', 'rear', 'rearIO', 'front', 'desk']
+const cameraLabels = {
+  rearIO: 'Arka I/O',
+  desk: 'Masa Görünümü',
+}
+
+const peripheralPortOptions = {
+  monitor: [
+    { port: 'gpu_hdmi', label: 'Ekran Kartı HDMI' },
+    { port: 'gpu_dp', label: 'Ekran Kartı DP' },
+    { port: 'motherboard_hdmi', label: 'Anakart HDMI' },
+    { port: 'motherboard_dp', label: 'Anakart DP' },
+  ],
+  keyboard: [
+    { port: 'usb_a', label: 'Arka USB-A' },
+    { port: 'front_usb_a', label: 'Ön USB-A' },
+  ],
+  mouse: [
+    { port: 'usb_a', label: 'Arka USB-A' },
+    { port: 'front_usb_a', label: 'Ön USB-A' },
+  ],
+  ethernet_cable: [
+    { port: 'rj45', label: 'Arka RJ-45 (LAN)' },
+  ],
+  speaker: [
+    { port: 'audio_out', label: 'Arka Ses (Yeşil)' },
+    { port: 'front_audio', label: 'Ön Ses (3,5 mm)' },
+  ],
+  printer: [
+    { port: 'usb_a', label: 'Arka USB-A' },
+    { port: 'front_usb_a', label: 'Ön USB-A' },
+  ],
+}
+
+const monitorStatusText = {
+  off: { label: 'Ekran · Beklemede', tone: 'neutral' },
+  'no-signal': { label: 'Ekran · Sinyal Yok', tone: 'support' },
+  bios: { label: 'Ekran · BIOS / POST', tone: 'accent' },
+  ready: { label: 'Ekran · Sistem Hazır', tone: 'accent' },
+}
 
 function formatDuration(totalSeconds) {
   const mins = Math.floor(totalSeconds / 60)
@@ -15,9 +56,13 @@ export function createLabUI(controller) {
   const totalParts = partEntries.length
   const deskActions = byId('desk-actions')
   const deskAll = byId('desk-all')
-  const deskBack = byId('desk-back')
+  const deskRearIo = byId('desk-rear-io')
+  const deskRearLabel = byId('desk-rear-label')
   const coolerControl = document.querySelector('.cooler-control')
-  const shelfTitle = document.querySelector('.bento-title')
+  const tabParts = byId('tab-parts')
+  const tabPeripherals = byId('tab-peripherals')
+  const tabPartsCount = byId('tab-parts-count')
+  const tabPeripheralsCount = byId('tab-peripherals-count')
 
   // Üst çubuk öğeleri
   const phaseBadge = byId('phase-badge')
@@ -36,6 +81,7 @@ export function createLabUI(controller) {
   const stageCue = byId('stage-cue')
 
   const warningCard = byId('warning-card')
+  const warningBadge = byId('warning-badge')
   const warningTitle = byId('warning-title')
   const warningBody = byId('warning-body')
   const warningActions = byId('warning-actions')
@@ -50,6 +96,9 @@ export function createLabUI(controller) {
   const partDuty = byId('part-duty')
   const partCoolerBlock = byId('part-cooler-block')
   const partCoolerHint = byId('part-cooler-hint')
+  const partConnectBlock = byId('part-connect-block')
+  const partMonitorState = byId('part-monitor-state')
+  const partPortOptions = byId('part-port-options')
   const partPortsBlock = byId('part-ports-block')
   const partPorts = byId('part-ports')
   const partDepsBlock = byId('part-deps-block')
@@ -89,15 +138,20 @@ export function createLabUI(controller) {
   const doorLabel = byId('door-label')
   const explodeSwitch = byId('explode-switch')
 
-  // Sağ Bento parça rafı, soğutucu seçici ve ön panel
+  // Sağ Bento parça rafı, soğutucu seçici, PSU besleme ve ön panel
   const bentoSubtitle = byId('bento-subtitle')
-  const shelfBadge = byId('shelf-badge')
   const coolerButtons = [...document.querySelectorAll('.cooler-seg-btn[data-cooler-option]')]
   const shelfCoolerHint = byId('shelf-cooler-hint')
   const bentoGrid = byId('bento-grid')
   const selectionBar = byId('selection-bar')
+  const selectionLabel = selectionBar.querySelector('.selection-label')
   const selectionName = byId('selection-name')
   const shelfInstallBtn = byId('shelf-install-btn')
+  const acCableBtn = byId('ac-cable-btn')
+  const acCableState = byId('ac-cable-state')
+  const psuSwitchBtn = byId('psu-switch-btn')
+  const psuRockerPill = byId('psu-rocker-pill')
+  const psuSwitchState = byId('psu-switch-state')
   const powerLedPill = byId('power-led-pill')
   const powerLedState = byId('power-led-state')
   const hddLedPill = byId('hdd-led-pill')
@@ -142,27 +196,35 @@ export function createLabUI(controller) {
     }
   }
 
-  // Kamera açı butonlarını oluştur
+  // Kamera açı butonlarını oluştur (Arka I/O ve Masa Görünümü dahil)
   const cameraButtons = new Map()
-  for (const [id, view] of Object.entries(views)) {
-    if (id === 'rearIO') continue
+  for (const id of cameraOrder) {
+    const view = views[id]
+    if (!view) continue
+    const label = cameraLabels[id] ?? view.title
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'cam-btn'
     btn.dataset.view = id
-    btn.textContent = view.title
+    btn.textContent = label
     btn.setAttribute('aria-pressed', 'false')
-    btn.addEventListener('click', () => controller.setCamera(id))
     if (id === 'desk') {
-      btn.title = 'Dış bağlantılar ve çevre birimleri'
-      cameraNav.prepend(btn)
-    } else cameraNav.append(btn)
+      btn.title = 'Masa Görünümü · Dış bağlantılar ve çevre birimleri'
+      btn.addEventListener('click', () => controller.focusDeskView())
+    } else if (id === 'rearIO') {
+      btn.title = 'Arka I/O · Anakart ve ekran kartı portlarına odaklan'
+      btn.addEventListener('click', () => controller.focusRearIO())
+    } else {
+      btn.addEventListener('click', () => controller.setCamera(id))
+    }
+    cameraNav.append(btn)
     cameraButtons.set(id, btn)
   }
 
-  const narrowDock = matchMedia('(max-width: 1380px)')
+  const narrowDock = matchMedia('(max-width: 1480px)')
   function fitCameraLabels() {
     const gpu = cameraButtons.get('gpu')
+    if (!gpu) return
     gpu.textContent = narrowDock.matches ? 'GPU' : views.gpu.title
     gpu.title = views.gpu.title
     gpu.setAttribute('aria-label', views.gpu.title)
@@ -252,8 +314,22 @@ export function createLabUI(controller) {
       const current = controller.state
       if (current.installing) return
       resetNotice = false
+      warningDismissed = false
+      lastCoreKey = ''
+      if (item.detailOf === 'desk') {
+        if (current.selectedId === id) {
+          controller.selectPart(null)
+          return
+        }
+        controller.selectPart(id)
+        const hasRearPortsReady = current.installed.includes('motherboard') || current.installed.includes('gpu')
+        if (current.mode !== 'explore' && !current.peripherals[id] && hasRearPortsReady && controller.state.camera !== 'rearIO') {
+          controller.focusRearIO()
+        }
+        return
+      }
       const isInstalled = current.installed.includes(id)
-      if (current.mode === 'explore' || isInstalled || item.detailOf === 'desk') {
+      if (current.mode === 'explore' || isInstalled) {
         controller.selectPart(current.selectedId === id ? null : id)
         return
       }
@@ -302,18 +378,49 @@ export function createLabUI(controller) {
   // Üst çubuk Ses Aç / Kapat kontrolü
   muteToggle.addEventListener('click', () => controller.toggleMute())
 
-  // Parça kartı ve raf aksiyonları
+  // Raf sekmeleri (Bileşen Rafı / Dış Bağlantılar)
+  tabParts.addEventListener('click', () => {
+    if (controller.state.installing) return
+    warningDismissed = false
+    lastCoreKey = ''
+    if (controller.state.deskMode) controller.resetCamera()
+  })
+
+  tabPeripherals.addEventListener('click', () => {
+    if (controller.state.installing) return
+    resetNotice = false
+    warningDismissed = false
+    lastCoreKey = ''
+    if (!controller.state.deskMode) controller.focusDeskView()
+  })
+
+  // Parça kartı ve dış bağlantı raf aksiyonları
   partClose.addEventListener('click', () => {
     const prevId = controller.state.selectedId
     controller.selectPart(null)
     restoreFocus(shelfCards.get(prevId)?.card)
   })
-  deskAll.addEventListener('click', () => controller.connectAllPeripherals())
-  deskBack.addEventListener('click', () => controller.resetCamera())
-  partFrontBtn.addEventListener('click', () => controller.setCamera('front'))
+  deskAll.addEventListener('click', () => {
+    warningDismissed = false
+    lastCoreKey = ''
+    controller.connectAllPeripherals()
+  })
+  deskRearIo.addEventListener('click', () => {
+    warningDismissed = false
+    if (controller.state.camera === 'rearIO') controller.focusDeskView()
+    else controller.focusRearIO()
+  })
+  partFrontBtn.addEventListener('click', () => {
+    if (controller.state.camera === 'front') controller.focusDeskView()
+    else controller.setCamera('front')
+  })
   partRearBtn.addEventListener('click', () => {
-    if (controller.state.selectedPart?.detailOf === 'desk') controller.focusRearIO()
-    else controller.setCamera('rear')
+    if (controller.state.selectedPart?.detailOf === 'desk') {
+      if (controller.state.camera === 'rearIO') controller.focusDeskView()
+      else controller.focusRearIO()
+    } else {
+      controller.setCamera('rear')
+    }
   })
   partFocusBtn.addEventListener('click', () => {
     const { selectedId, focusedId } = controller.state
@@ -324,28 +431,73 @@ export function createLabUI(controller) {
   })
   partRemoveBtn.addEventListener('click', () => {
     const { selectedId } = controller.state
+    warningDismissed = false
+    lastCoreKey = ''
     if (Object.hasOwn(peripherals, selectedId)) controller.disconnectPeripheral(selectedId)
     else controller.uninstall()
   })
-  partInstallBtn.addEventListener('click', () => controller.install())
-  shelfInstallBtn.addEventListener('click', () => controller.install())
+  partInstallBtn.addEventListener('click', () => {
+    warningDismissed = false
+    lastCoreKey = ''
+    controller.install()
+  })
+  shelfInstallBtn.addEventListener('click', () => {
+    const current = controller.state
+    warningDismissed = false
+    lastCoreKey = ''
+    if (current.selectedId && Object.hasOwn(peripherals, current.selectedId)) {
+      if (current.peripherals[current.selectedId]) {
+        controller.disconnectPeripheral(current.selectedId)
+      } else {
+        const available = controller.getAvailablePorts(current.selectedId)
+        const fallback = peripheralPortOptions[current.selectedId]?.[0]?.port
+        controller.connectPeripheral(current.selectedId, available[0] ?? fallback)
+      }
+      return
+    }
+    controller.install()
+  })
 
   // Uyarı kartı kapatma
   warningClose.addEventListener('click', () => {
     warningDismissed = true
     lastCoreKey = ''
-    render(controller.state)
-    restoreFocus(shelfCards.get('motherboard')?.card)
+    const current = controller.state
+    render(current)
+    const fallbackCard = current.selectedId
+      ? shelfCards.get(current.selectedId)?.card
+      : shelfCards.get(current.deskMode ? 'monitor' : 'motherboard')?.card
+    restoreFocus(fallbackCard ?? postBtn)
+  })
+
+  // PSU AC Güç Kablosu ve Arka Şalter kontrolleri
+  acCableBtn.addEventListener('click', () => {
+    resetNotice = false
+    warningDismissed = false
+    lastCoreKey = ''
+    if (controller.isPowerCableConnected()) controller.disconnectPowerCable()
+    else controller.connectPowerCable()
+  })
+
+  psuSwitchBtn.addEventListener('click', () => {
+    resetNotice = false
+    warningDismissed = false
+    lastCoreKey = ''
+    controller.togglePsuSwitch()
   })
 
   // Güç / POST Testi, Reset ve Liquid Glass Kapatma Onayı aksiyonları
   postBtn.addEventListener('click', () => {
     resetNotice = false
+    warningDismissed = false
+    lastCoreKey = ''
     controller.triggerPower()
   })
 
   systemResetBtn.addEventListener('click', () => {
     resetNotice = false
+    warningDismissed = false
+    lastCoreKey = ''
     controller.triggerReset()
   })
 
@@ -466,9 +618,9 @@ export function createLabUI(controller) {
     const busy = Boolean(installing)
     const hasRearPorts = selectedPart.arkaBaglantilar.length > 0
 
-    partStatusBadge.textContent = device ? (connected ? 'Bağlı' : 'Bağlı değil')
+    partStatusBadge.textContent = device ? (connected ? 'Bağlı' : 'Boşta')
       : isDetail ? 'Yerleşik Bileşen' : isInstalled ? 'Takılı' : 'Montaja Hazır'
-    partStatusBadge.dataset.tone = (device ? connected : isInstalled) ? 'accent' : 'support'
+    partStatusBadge.dataset.tone = (device ? Boolean(connected) : isInstalled) ? 'accent' : 'support'
     partCodeBadge.textContent = device ? 'Çevre Birimi' : isCooler
       ? (state.coolerType === 'air' ? 'Hava · Kule Fan' : 'Sıvı · 240 mm')
       : partSpecs[selectedId] ?? (isPort ? 'Arka Bağlantı' : 'Anakart Bileşeni')
@@ -484,15 +636,51 @@ export function createLabUI(controller) {
     // Soğutucu kartında Hava / Sıvı seçici bloğu
     partCoolerBlock.hidden = !isCooler
 
+    // Dış çevre birimi için etkileşimli port bağlama / sökme bloğu
+    partConnectBlock.hidden = !device
+    partPortOptions.replaceChildren()
+    if (device) {
+      if (selectedId === 'monitor') {
+        const monitorMeta = monitorStatusText[state.monitorStatus] ?? monitorStatusText.off
+        partMonitorState.hidden = false
+        partMonitorState.textContent = monitorMeta.label
+        partMonitorState.dataset.tone = monitorMeta.tone
+      } else {
+        partMonitorState.hidden = true
+      }
+
+      const options = peripheralPortOptions[selectedId] ?? []
+      partPortOptions.dataset.single = String(options.length === 1)
+      for (const opt of options) {
+        const isActive = Boolean(connected && (connected === opt.port || portTypes[connected] === opt.port))
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'port-option-btn'
+        btn.disabled = busy
+        btn.setAttribute('aria-pressed', String(isActive))
+        btn.textContent = isActive ? portName(connected) : opt.label
+        btn.title = isActive
+          ? portName(connected) + ' bağlı · Çıkarmak için dokun'
+          : selectedPart.ad + ' kablosunu ' + opt.label + ' portuna bağla'
+        btn.addEventListener('click', () => {
+          warningDismissed = false
+          lastCoreKey = ''
+          if (isActive) controller.disconnectPeripheral(selectedId)
+          else controller.connectPeripheral(selectedId, opt.port)
+        })
+        partPortOptions.append(btn)
+      }
+    }
+
     // Arka bağlantı portları (yalnızca ana bileşenlerde gösterilir)
     partPortsBlock.hidden = isDetail
     partPorts.replaceChildren()
     if (!isDetail) {
       if (hasRearPorts) {
-        for (const portName of selectedPart.arkaBaglantilar) {
+        for (const label of selectedPart.arkaBaglantilar) {
           const chip = document.createElement('span')
           chip.className = 'port-chip'
-          chip.textContent = portName
+          chip.textContent = label
           partPorts.append(chip)
         }
       } else {
@@ -506,8 +694,10 @@ export function createLabUI(controller) {
     // Bağımlılık veya bağlı olduğu ana bileşen bilgisi
     partDepsBlock.hidden = false
     if (device) {
-      partDepsLabel.textContent = 'Bağlantı'
-      partDeps.textContent = connected ? portName(connected) : 'Paneli seç ve kabloyu bağlamak için uygun porta dokun.'
+      partDepsLabel.textContent = 'Bağlantı Durumu'
+      partDeps.textContent = connected
+        ? 'Bağlı port: ' + portName(connected)
+        : 'Boşta · Yukarıdan bir port seç veya 3D sahnede parlayan yuvaya dokun.'
     } else if (isDetail) {
       const ownerName = isFrontPort ? 'Kasa' : parts[selectedPart.detailOf].ad
       partDepsLabel.textContent = 'Bulunduğu Bileşen'
@@ -535,15 +725,19 @@ export function createLabUI(controller) {
     const isFocused = state.focusedId === selectedId
     partFocusBtn.hidden = !showFocus
     partFocusBtn.disabled = busy
-    partFocusLabel.textContent = isFocused ? 'Kamerayı Sıfırla' : 'Yakınlaş'
+    partFocusLabel.textContent = isFocused ? (device ? 'Masaya Dön' : 'Kamerayı Sıfırla') : 'Yakınlaş'
 
     partRemoveBtn.hidden = device ? !connected : mode === 'explore' || !installed.includes(selectedId)
     partRemoveBtn.disabled = busy
-    partRemoveBtn.textContent = device ? 'Kabloyu Çıkar' : selectedId === 'thermal_paste' ? 'Macunu Temizle' : 'Parçayı Sök'
+    partRemoveBtn.textContent = device ? 'Bağlantıyı Sök' : selectedId === 'thermal_paste' ? 'Macunu Temizle' : 'Parçayı Sök'
 
     const showRearShortcut = device || (hasRearPorts && isInstalled && !isPort)
-    partRearBtn.textContent = device ? 'Arka I/O' : 'Arka Panelde Gör'
+    partRearBtn.textContent = device
+      ? (state.camera === 'rearIO' ? 'Masa Görünümü' : 'Arka I/O')
+      : 'Arka Panelde Gör'
     partFrontBtn.hidden = !device || ['monitor', 'ethernet_cable'].includes(selectedId)
+    partFrontBtn.disabled = busy
+    partFrontBtn.textContent = state.camera === 'front' ? 'Masa Görünümü' : 'Ön Panel'
     partInstallBtn.hidden = !canMountNow
     partInstallBtn.disabled = busy
     partInstallBtn.textContent = selectedId === 'thermal_paste'
@@ -552,7 +746,7 @@ export function createLabUI(controller) {
 
     partRearBtn.hidden = !showRearShortcut
     partRearBtn.disabled = busy
-    partCardCta.hidden = !(canMountNow || showRearShortcut || showFocus || !partRemoveBtn.hidden)
+    partCardCta.hidden = !(canMountNow || showRearShortcut || showFocus || !partRemoveBtn.hidden || !partFrontBtn.hidden)
   }
 
   function renderWarningCard(state, showWarning) {
@@ -560,23 +754,72 @@ export function createLabUI(controller) {
       warningCard.hidden = true
       return
     }
-    const { feedback, mode } = state
+    const { feedback, mode, installed } = state
+    const msg = feedback.message ?? ''
+    const isVideoMismatch = msg.includes('Harici ekran kartı')
+    const isPeripheralWarning = isVideoMismatch || state.deskMode || state.selectedPart?.detailOf === 'desk'
+    const hasPsu = mode === 'explore' || installed.includes('psu')
+
     warningCard.hidden = false
+    warningBadge.textContent = feedback.noPower ? 'Güç Uyarısı'
+      : isPeripheralWarning ? 'Bağlantı Uyarısı' : 'Montaj Uyarısı'
     warningTitle.textContent = feedback.noPower ? 'Sisteme güç gelmiyor'
+      : isVideoMismatch ? 'Yanlış görüntü portu seçildi'
+      : isPeripheralWarning ? 'Uyumsuz bağlantı noktası'
       : feedback.missing?.length ? 'Montaj sırası uygun değil' : 'İşlem tamamlanamadı'
-    warningBody.textContent = feedback.message ?? ''
+    warningBody.textContent = msg
 
     warningActions.replaceChildren()
-    if (feedback.noPower && state.installed.includes('psu')) {
-      const rear = document.createElement('button')
-      rear.type = 'button'
-      rear.className = 'secondary-btn'
-      rear.textContent = 'Arka Paneli Göster'
-      rear.addEventListener('click', () => {
-        controller.selectPart(null)
-        controller.setCamera('rear')
+    if (feedback.noPower && hasPsu) {
+      if (!state.ac_power_cable) {
+        const plugBtn = document.createElement('button')
+        plugBtn.type = 'button'
+        plugBtn.className = 'primary-btn'
+        plugBtn.textContent = 'AC Kabloyu Tak'
+        plugBtn.addEventListener('click', () => controller.connectPowerCable())
+        warningActions.append(plugBtn)
+      } else if (!state.psuSwitchOn) {
+        const swBtn = document.createElement('button')
+        swBtn.type = 'button'
+        swBtn.className = 'primary-btn'
+        swBtn.textContent = 'Şalteri Aç (I)'
+        swBtn.addEventListener('click', () => controller.togglePsuSwitch())
+        warningActions.append(swBtn)
+      }
+      if (state.camera !== 'rear') {
+        const rear = document.createElement('button')
+        rear.type = 'button'
+        rear.className = 'secondary-btn'
+        rear.textContent = 'Arka Paneli Göster'
+        rear.addEventListener('click', () => {
+          warningDismissed = true
+          lastCoreKey = ''
+          controller.selectPart(null)
+          controller.setCamera('rear')
+        })
+        warningActions.append(rear)
+      }
+      warningActions.hidden = warningActions.childElementCount === 0
+    } else if (feedback.noPower && !hasPsu && mode === 'guided') {
+      const psuBtn = document.createElement('button')
+      psuBtn.type = 'button'
+      psuBtn.className = 'secondary-btn'
+      psuBtn.textContent = 'Önce seç: ' + parts.psu.ad
+      psuBtn.addEventListener('click', () => controller.selectPart('psu'))
+      warningActions.append(psuBtn)
+      warningActions.hidden = false
+    } else if (isPeripheralWarning && (installed.includes('motherboard') || installed.includes('gpu') || mode === 'explore')) {
+      const rearIoBtn = document.createElement('button')
+      rearIoBtn.type = 'button'
+      rearIoBtn.className = 'secondary-btn'
+      rearIoBtn.textContent = state.camera === 'rearIO' ? 'Uygun Portu Seç' : 'Arka I/O Portlarını Göster'
+      rearIoBtn.addEventListener('click', () => {
+        warningDismissed = true
+        lastCoreKey = ''
+        if (state.camera !== 'rearIO') controller.focusRearIO()
+        else render(controller.state)
       })
-      warningActions.append(rear)
+      warningActions.append(rearIoBtn)
       warningActions.hidden = false
     } else if (mode === 'guided' && feedback.missing?.length) {
       for (const depId of feedback.missing) {
@@ -835,20 +1078,28 @@ export function createLabUI(controller) {
     // Soğutucu seçici durumu ve yönlendirme mesajı
     syncCoolerControls(state, busy)
 
-    // Bento parça rafı
+    // Bento parça rafı & Dış Bağlantılar sekmeleri
+    const connectedCount = Object.values(state.peripherals).filter(Boolean).length
+    tabParts.setAttribute('aria-selected', String(!state.deskMode))
+    tabPeripherals.setAttribute('aria-selected', String(state.deskMode))
+    tabParts.disabled = busy
+    tabPeripherals.disabled = busy
+    tabPartsCount.textContent = installedCount + '/' + totalParts
+    tabPeripheralsCount.textContent = connectedCount + '/6'
+
     coolerControl.hidden = state.deskMode
     deskActions.hidden = !state.deskMode
-    deskAll.disabled = deskBack.disabled = busy
-    shelfTitle.textContent = state.deskMode ? 'Dış Bağlantılar' : 'Bileşen Rafı'
+    deskAll.disabled = busy
+    deskRearIo.disabled = busy
+    deskRearIo.setAttribute('aria-pressed', String(camera === 'rearIO'))
+    deskRearLabel.textContent = camera === 'rearIO' ? 'Masa Görünümü' : 'Arka I/O'
+    deskRearIo.title = camera === 'rearIO'
+      ? 'Masa görünümüne dön'
+      : 'Arka I/O portlarına yakınlaş'
     bentoGrid.setAttribute('aria-label', state.deskMode ? 'Çevre birimleri' : 'Bilgisayar parçaları')
-    shelfBadge.textContent = installedCount + ' / ' + totalParts + ' Takılı'
-    shelfBadge.dataset.tone = installedCount === totalParts ? 'accent' : 'neutral'
 
     if (state.deskMode) {
-      const count = Object.values(state.peripherals).filter(Boolean).length
-      shelfBadge.textContent = count + ' / 6 Bağlı'
-      shelfBadge.dataset.tone = count === 6 ? 'accent' : 'neutral'
-      bentoSubtitle.textContent = 'Bir cihaz seç ve kablosunu uygun porta bağla.'
+      bentoSubtitle.textContent = 'Çevre birimini seçip uygun porta bağla veya Tümünü Bağla’yı kullan.'
     } else if (mode === 'explore') {
       bentoSubtitle.textContent = 'Parçalara dokunarak incele; + / − ile yakınlaş, Sıfırla ile genel açıya dön.'
     } else if (mode === 'guided') {
@@ -896,14 +1147,56 @@ export function createLabUI(controller) {
       }
     }
 
-    // Seçili raf parçası için hızlı yerleştirme çubuğu
+    // Seçili raf parçası veya dış çevre birimi için hızlı eylem çubuğu
+    const selectedPeripheral = state.deskMode && selectedId && Object.hasOwn(peripherals, selectedId)
     const selectedOnShelf = mode !== 'explore' && selectedId && !isMounted(selectedId, installed)
-    selectionBar.hidden = !selectedOnShelf
-    if (selectedOnShelf) {
+    selectionBar.hidden = !(selectedOnShelf || selectedPeripheral)
+    if (selectedPeripheral) {
+      const connectedPort = state.peripherals[selectedId]
+      selectionLabel.textContent = connectedPort ? 'Bağlı çevre birimi' : 'Seçili çevre birimi'
+      selectionName.textContent = connectedPort
+        ? state.selectedPart.ad + ' · ' + portName(connectedPort)
+        : state.selectedPart.ad
+      shelfInstallBtn.textContent = connectedPort ? 'Bağlantıyı Sök' : 'Uygun Porta Bağla'
+      shelfInstallBtn.dataset.tone = connectedPort ? 'support' : 'accent'
+      shelfInstallBtn.disabled = busy
+    } else if (selectedOnShelf) {
+      selectionLabel.textContent = 'Seçili bileşen'
       selectionName.textContent = state.selectedPart.ad
       shelfInstallBtn.textContent = selectedId === 'thermal_paste' ? 'Uygula' : 'Yuvaya Tak'
+      shelfInstallBtn.dataset.tone = 'accent'
       shelfInstallBtn.disabled = busy
     }
+
+    // PSU AC Güç Kablosu ve Arka Şalter (0 Kapalı / I Açık) durumları
+    const hasPsu = mode === 'explore' || installed.includes('psu')
+    const cableConnected = Boolean(state.ac_power_cable)
+    const switchOn = Boolean(state.psuSwitchOn)
+
+    acCableBtn.disabled = busy
+    acCableBtn.dataset.connected = String(cableConnected)
+    acCableBtn.dataset.noPsu = String(!hasPsu)
+    acCableBtn.setAttribute('aria-pressed', String(cableConnected))
+    acCableBtn.setAttribute(
+      'aria-label',
+      cableConnected
+        ? 'AC güç kablosu takılı, çıkarmak için dokun'
+        : 'AC güç kablosu takılı değil, takmak için dokun',
+    )
+    acCableState.textContent = cableConnected ? 'Takılı · Çıkar' : 'Çıkarık · Tak'
+
+    psuSwitchBtn.disabled = busy
+    psuSwitchBtn.dataset.on = String(switchOn)
+    psuSwitchBtn.dataset.noPsu = String(!hasPsu)
+    psuSwitchBtn.setAttribute('aria-pressed', String(switchOn))
+    psuSwitchBtn.setAttribute(
+      'aria-label',
+      switchOn
+        ? 'PSU arka şalteri I açık konumda, 0 kapalı konuma almak için dokun'
+        : 'PSU arka şalteri 0 kapalı konumda, I açık konuma almak için dokun',
+    )
+    psuRockerPill.textContent = switchOn ? 'I' : '0'
+    psuSwitchState.textContent = switchOn ? 'I Açık' : '0 Kapalı'
 
     // Ön Panel Power LED & HDD LED anlık durum göstergeleri
     if (phase === 'running') {
@@ -945,7 +1238,7 @@ export function createLabUI(controller) {
     // Liquid Glass kartların öncelik ve görünürlük yönetimi
     const showWarning = feedback?.ok === false && !feedback.status && !warningDismissed
     const showPost = Boolean(post) && !postDismissed && !showWarning
-    const showPart = Boolean(selectedId && state.selectedPart) && !state.targetingPort && !showPost && !showWarning && !switching
+    const showPart = Boolean(selectedId && state.selectedPart) && !showPost && !showWarning && !switching
 
     renderPostCard(state, showPost)
     renderWarningCard(state, showWarning)

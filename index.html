@@ -111,7 +111,7 @@
         hidden
       >
         <div class="card-head">
-          <span class="status-pill" data-tone="support">Montaj Uyarısı</span>
+          <span id="warning-badge" class="status-pill" data-tone="support">Montaj Uyarısı</span>
           <button type="button" id="warning-close" class="icon-close" aria-label="Uyarıyı kapat">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -162,6 +162,14 @@
             </button>
           </div>
           <p id="part-cooler-hint" class="cooler-hint" role="status" aria-live="polite" hidden></p>
+        </div>
+
+        <div id="part-connect-block" class="info-block connect-card-block" hidden>
+          <div class="connect-block-head">
+            <span class="info-label">Port Seçimi</span>
+            <span id="part-monitor-state" class="port-state-note" hidden></span>
+          </div>
+          <div id="part-port-options" class="port-picker-grid" role="group" aria-label="Bağlanabilir portlar"></div>
         </div>
 
         <div id="part-ports-block" class="info-block">
@@ -316,20 +324,51 @@
       </div>
     </section>
 
-    <aside class="bento-panel" aria-label="Bento parça rafı, soğutucu seçimi ve ön panel kontrolleri">
+    <aside class="bento-panel" aria-label="Bento parça rafı, dış bağlantılar ve güç kontrolleri">
       <div class="bento-head">
-        <div class="bento-head-copy">
-          <h2 class="bento-title">Bileşen Rafı</h2>
-          <p id="bento-subtitle" class="bento-subtitle">
-            Bileşenlere dokunarak görev ve bağlantılarını incele.
-          </p>
+        <div class="shelf-tabs" role="tablist" aria-label="Bileşen ve dış bağlantı sekmeleri">
+          <button
+            type="button"
+            id="tab-parts"
+            class="shelf-tab"
+            role="tab"
+            data-shelf="parts"
+            aria-selected="true"
+          >
+            <span>Bileşen Rafı</span>
+            <strong id="tab-parts-count" class="tab-count">11/11</strong>
+          </button>
+          <button
+            type="button"
+            id="tab-peripherals"
+            class="shelf-tab"
+            role="tab"
+            data-shelf="peripherals"
+            aria-selected="false"
+          >
+            <span>Dış Bağlantılar</span>
+            <strong id="tab-peripherals-count" class="tab-count">0/6</strong>
+          </button>
         </div>
-        <span id="shelf-badge" class="count-pill">11 / 11 Takılı</span>
+        <p id="bento-subtitle" class="bento-subtitle">
+          Bileşenlere dokunarak görev ve bağlantılarını incele.
+        </p>
       </div>
 
-      <div id="desk-actions" class="cooler-segmented" role="group" aria-label="Dış bağlantılar" hidden>
-        <button type="button" class="cooler-seg-btn" id="desk-all">Tümünü Bağla</button>
-        <button type="button" class="cooler-seg-btn" id="desk-back">Kasa İçine Dön</button>
+      <div id="desk-actions" class="desk-toolbar" role="group" aria-label="Dış bağlantı araçları" hidden>
+        <button type="button" class="desk-tool-btn desk-tool-primary" id="desk-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 7H6a4 4 0 0 0 0 8h3M15 7h3a4 4 0 0 1 0 8h-3M8 11h8" />
+          </svg>
+          <span>Tümünü Bağla</span>
+        </button>
+        <button type="button" class="desk-tool-btn" id="desk-rear-io" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="14" rx="2" />
+            <path d="M7.5 9.5h3v2h-3zM13.5 9.5h3v2h-3zM7.5 14h9" />
+          </svg>
+          <span id="desk-rear-label">Arka I/O</span>
+        </button>
       </div>
       <div class="cooler-control" aria-label="İşlemci soğutucu tipi kontrolü">
         <div class="cooler-segmented" role="group" aria-label="İşlemci soğutucu tipi seçici">
@@ -364,7 +403,41 @@
           </button>
         </div>
 
-        <div class="front-panel" aria-label="Ön panel güç, Reset ve durum LED göstergeleri">
+        <div class="front-panel" aria-label="PSU besleme, ön panel güç, Reset ve durum LED göstergeleri">
+          <div class="supply-strip" role="group" aria-label="PSU güç kablosu ve arka şalter kontrolleri">
+            <button
+              type="button"
+              id="ac-cable-btn"
+              class="supply-btn"
+              data-connected="false"
+              aria-pressed="false"
+            >
+              <span class="supply-indicator" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-6 6v3" />
+                </svg>
+              </span>
+              <span class="supply-copy">
+                <span class="supply-label">AC Güç Kablosu</span>
+                <strong id="ac-cable-state" class="supply-value">Çıkarık · Tak</strong>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              id="psu-switch-btn"
+              class="supply-btn"
+              data-on="false"
+              aria-pressed="false"
+            >
+              <span id="psu-rocker-pill" class="rocker-pill" aria-hidden="true">0</span>
+              <span class="supply-copy">
+                <span class="supply-label">PSU Şalteri</span>
+                <strong id="psu-switch-state" class="supply-value">0 Kapalı</strong>
+              </span>
+            </button>
+          </div>
+
           <div class="led-strip" role="status" aria-live="polite" aria-label="Kasa ön panel LED durumları">
             <div id="power-led-pill" class="led-item" data-led="power" data-state="off">
               <span class="led-dot" aria-hidden="true"></span>
