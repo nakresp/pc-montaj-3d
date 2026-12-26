@@ -178,6 +178,50 @@ export function createLabUI(controller) {
   let lastCoreKey = ''
   let lastAnyCardOpen = false
 
+  // Mobil paneller mevcut kartların içeriğini ve montaj durumunu paylaşır.
+  const mobile = matchMedia('(max-width: 768px)')
+  const mobileBar = byId('mobile-bar')
+  const toast = byId('mobile-toast')
+  const infoToggle = mobileBar.querySelector('[aria-controls="stage-overlays"]')
+  let activeToggle = null
+  let toastTimer
+
+  function setMobileSheet(toggle = null) {
+    clearTimeout(toastTimer)
+    toast.hidden = true
+    if (!activeToggle && !toggle) return
+    const previous = activeToggle
+    activeToggle = toggle
+    for (const button of mobileBar.children) {
+      const sheet = byId(button.getAttribute('aria-controls'))
+      button.setAttribute('aria-expanded', String(button === toggle))
+      sheet.classList.toggle('mobile-open', button === toggle)
+      if (button === toggle) sheet.scrollTop = 0
+    }
+    if (!toggle && mobile.matches) previous?.focus({ preventScroll: true })
+  }
+
+  function syncMobileLayout() {
+    mobileBar.hidden = !mobile.matches
+    setMobileSheet()
+  }
+
+  function showToast(message) {
+    setMobileSheet()
+    toast.textContent = message
+    toast.hidden = false
+    toastTimer = setTimeout(() => { toast.hidden = true }, 2800)
+  }
+
+  function toggleMobileSheet(event) {
+    const button = event.target.closest('button')
+    if (button) setMobileSheet(button === activeToggle ? null : button)
+  }
+
+  mobileBar.addEventListener('click', toggleMobileSheet)
+  mobile.addEventListener('change', syncMobileLayout)
+  syncMobileLayout()
+
   function activeSeconds(mode) {
     return mode === 'explore' ? exploreSeconds : assemblySeconds
   }
@@ -348,6 +392,7 @@ export function createLabUI(controller) {
   for (const btn of modeButtons) {
     btn.addEventListener('click', () => {
       const targetMode = btn.dataset.mode
+      if (mobile.matches) setMobileSheet()
       if (controller.state.mode === targetMode) return
       resetNotice = false
       coolerGuidance = ''
@@ -359,6 +404,7 @@ export function createLabUI(controller) {
   // Montajı Sıfırla
   resetBtn.addEventListener('click', () => {
     if (controller.state.installing) return
+    if (mobile.matches) setMobileSheet()
     assemblySeconds = 0
     warningDismissed = true
     postDismissed = false
@@ -567,6 +613,10 @@ export function createLabUI(controller) {
     }
     if (event.key.toLowerCase() === 'm' && !event.repeat) return controller.toggleMute()
     if (event.key !== 'Escape') return
+    if (activeToggle) {
+      event.preventDefault()
+      return setMobileSheet()
+    }
     if (!postCard.hidden) {
       event.preventDefault()
       closePostOverlay()
@@ -955,6 +1005,7 @@ export function createLabUI(controller) {
     if (state.shutdownPrompt) {
       shutdownQuestionEl.textContent = state.shutdownPrompt
       if (!shutdownDialog.open) {
+        if (mobile.matches) setMobileSheet()
         shutdownDialog.hidden = false
         shutdownDialog.showModal()
       }
@@ -970,6 +1021,7 @@ export function createLabUI(controller) {
       coolerGuidance = ''
     }
 
+    const selectionChanged = selectedId !== lastSelectedId
     const postChanged = post !== lastPostRef
     const feedbackChanged = feedback !== lastFeedbackRef
     if (postChanged) {
@@ -980,7 +1032,7 @@ export function createLabUI(controller) {
       lastFeedbackRef = feedback
       warningDismissed = false
     }
-    if (selectedId && selectedId !== lastSelectedId && postDismissed === false && post?.ok) {
+    if (selectedId && selectionChanged && postDismissed === false && post?.ok) {
       postDismissed = true
     }
     lastSelectedId = selectedId
@@ -1240,6 +1292,8 @@ export function createLabUI(controller) {
     const showPost = Boolean(post) && !postDismissed && !showWarning
     const showPart = Boolean(selectedId && state.selectedPart) && !showPost && !showWarning && !switching
 
+    const newReport = showPost && (postChanged || postCard.hidden)
+    const newPart = showPart && (selectionChanged || partCard.hidden)
     renderPostCard(state, showPost)
     renderWarningCard(state, showWarning)
     if (showPart) {
@@ -1251,6 +1305,21 @@ export function createLabUI(controller) {
 
     lastAnyCardOpen = showPost || showWarning || showPart
     renderStageCue(state, lastAnyCardOpen)
+
+    if (!mobile.matches) return
+    if (newReport || (showWarning && feedbackChanged)) {
+      setMobileSheet(infoToggle)
+    } else if (installing) {
+      showToast(stageCue.textContent)
+    } else if (newPart) {
+      showToast(state.selectedPart.ad + ' · ' + partStatusBadge.textContent)
+    } else if (feedbackChanged && feedback?.ok && feedback.message && !post) {
+      if (!activeToggle || activeToggle === infoToggle) showToast(feedback.message)
+    } else if (activeToggle === infoToggle && !lastAnyCardOpen) {
+      setMobileSheet()
+    } else if (selectionChanged) {
+      toast.hidden = true
+    }
   }
 
   // Saniyelik süre sayacı (POST Başarılı durumunda montaj süresini dondurur)
@@ -1270,6 +1339,9 @@ export function createLabUI(controller) {
 
   return {
     destroy() {
+      mobileBar.removeEventListener('click', toggleMobileSheet)
+      mobile.removeEventListener('change', syncMobileLayout)
+      clearTimeout(toastTimer)
       narrowDock.removeEventListener('change', fitCameraLabels)
       window.clearInterval(timerId)
       window.removeEventListener('keydown', onKeyDown)

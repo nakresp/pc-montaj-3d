@@ -25,7 +25,7 @@
         </div>
       </div>
 
-      <nav class="mode-switch" aria-label="Çalışma modları">
+      <nav id="mode-switch" class="mode-switch mobile-sheet" aria-label="Çalışma modları">
         <button type="button" class="mode-btn" data-mode="explore" aria-pressed="true">
           Keşif &amp; Patlatılmış Görünüm
         </button>
@@ -100,7 +100,7 @@
       </div>
     </main>
 
-    <div id="stage-overlays" class="stage-overlays">
+    <div id="stage-overlays" class="stage-overlays mobile-sheet">
       <div id="stage-cue" class="stage-cue liquid-glass" aria-live="polite" hidden></div>
 
       <section
@@ -256,7 +256,7 @@
       </section>
     </div>
 
-    <section class="camera-dock" aria-label="Kamera açıları, yakınlaştırma ve görünüm anahtarları">
+    <section id="camera-dock" class="camera-dock mobile-sheet" aria-label="Kamera açıları, yakınlaştırma ve görünüm anahtarları">
       <div class="dock-group">
         <nav id="camera-nav" class="camera-nav" aria-label="Hazır kamera açıları"></nav>
       </div>
@@ -324,7 +324,7 @@
       </div>
     </section>
 
-    <aside class="bento-panel" aria-label="Bento parça rafı, dış bağlantılar ve güç kontrolleri">
+    <aside id="bento-panel" class="bento-panel mobile-sheet" aria-label="Bento parça rafı, dış bağlantılar ve güç kontrolleri">
       <div class="bento-head">
         <div class="shelf-tabs" role="tablist" aria-label="Bileşen ve dış bağlantı sekmeleri">
           <button
@@ -489,6 +489,14 @@
         </div>
       </div>
     </aside>
+
+    <nav id="mobile-bar" aria-label="Laboratuvar panelleri" hidden>
+      <button type="button" aria-controls="bento-panel" aria-expanded="false">Parçalar</button>
+      <button type="button" aria-controls="stage-overlays" aria-expanded="false">Bilgi</button>
+      <button type="button" aria-controls="camera-dock" aria-expanded="false">Görünüm</button>
+      <button type="button" aria-controls="mode-switch" aria-expanded="false">Modlar</button>
+    </nav>
+    <div id="mobile-toast" class="liquid-glass" role="status" hidden></div>
 
     <dialog
       id="shutdown-dialog"

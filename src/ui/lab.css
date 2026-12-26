@@ -2262,6 +2262,276 @@ canvas:active {
   }
 }
 
+/* ================= MOBİL SAHNE VE ALT PANELLER ================= */
+@media (max-width: 768px) {
+  html, body, canvas {
+    overscroll-behavior: none;
+  }
+
+  .workbench {
+    --control-min: 40px;
+    --bar-height: calc(48px + env(safe-area-inset-bottom));
+    grid-template-areas: 'topbar' 'stage' '.';
+    grid-template-rows: auto minmax(0, 1fr) var(--bar-height);
+  }
+
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+    grid-template-rows: 20px 20px;
+    gap: 0 6px;
+    min-height: 0;
+    padding: 2px 8px;
+  }
+
+  .brand, .brand-copy, .telemetry {
+    display: contents;
+  }
+
+  .brand-mark, .top-action-btn span, .metric-label, .progress-track {
+    display: none;
+  }
+
+  .brand-copy h1 {
+    grid-column: 1 / 5;
+    grid-row: 1;
+    font-size: 13px;
+  }
+
+  .phase-badge {
+    grid-row: 2;
+    gap: 5px;
+    font-size: 11px;
+  }
+
+  .metric {
+    grid-row: 2;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: none;
+  }
+
+  .metric-value {
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  .topbar .metric-progress {
+    min-width: 0;
+  }
+
+  .metric-pct-val {
+    color: var(--accent);
+  }
+
+  .top-action-btn {
+    grid-row: 1 / 3;
+    padding: 0;
+  }
+
+  #mobile-bar, .mobile-sheet, #mobile-toast {
+    position: fixed;
+    z-index: 5;
+    inset: auto 0 var(--bar-height);
+  }
+
+  #mobile-bar {
+    z-index: 6;
+    bottom: 0;
+    height: var(--bar-height);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 4px 6px env(safe-area-inset-bottom);
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line-strong);
+  }
+
+  #mobile-bar button {
+    height: var(--control-min);
+    padding: 0;
+    font-size: 13px;
+    font-weight: 650;
+    border-radius: var(--radius-sm);
+  }
+
+  #mobile-bar button[aria-expanded='true'] {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+  }
+
+  #mobile-toast {
+    bottom: calc(var(--bar-height) + 8px);
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+    border-radius: var(--radius-pill);
+    color: var(--accent);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  .mobile-sheet {
+    display: none;
+    grid-area: auto;
+    width: 100%;
+    max-height: 48dvh;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+    padding: 10px;
+    gap: 8px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+
+  .mobile-sheet.mobile-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    justify-content: stretch;
+  }
+
+  .stage-cue {
+    white-space: normal;
+    padding: 8px;
+  }
+
+  /* Kartın kendi kutusu mobilde kameraya sol kenar boşluğu ayırmasın. */
+  .stage-overlays .glass-card {
+    display: contents;
+  }
+
+  .part-card > :is(.card-head, .part-title-row, .card-actions) {
+    order: -1;
+  }
+
+  .icon-close {
+    margin: 0;
+  }
+
+  .bento-head {
+    align-items: stretch;
+  }
+
+  .bento-grid {
+    grid-template-columns: repeat(auto-fit, minmax(134px, 1fr));
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    overflow: visible;
+    touch-action: pan-y;
+  }
+
+  .bento-name {
+    white-space: normal;
+  }
+
+  .bento-footer {
+    display: contents;
+  }
+
+  .selection-bar {
+    order: -1;
+  }
+
+  .camera-nav {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .cam-btn, .switch-btn {
+    padding: 4px;
+    font-size: 12px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .dock-zoom > button, .switch-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes sheetEnter {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    .mobile-open {
+      animation: sheetEnter 0.2s var(--ease-out);
+    }
+  }
+
+  @media (max-width: 359px) {
+    .brand-copy h1 {
+      font-size: 12px;
+    }
+
+    .metric-progress {
+      display: none;
+    }
+
+    .topbar {
+      column-gap: 4px;
+    }
+  }
+
+  @media (orientation: landscape) {
+    .workbench {
+      --bar-height: calc(42px + env(safe-area-inset-bottom));
+      grid-template-rows: 0 minmax(0, 1fr) var(--bar-height);
+    }
+
+    .topbar {
+      align-self: start;
+      z-index: 1;
+      background: transparent;
+      text-shadow: 0 1px 3px var(--bg-shell), 0 0 4px var(--bg-shell);
+      border: none;
+      pointer-events: none;
+    }
+
+    .top-action-btn, .mode-switch {
+      pointer-events: auto;
+    }
+
+    #mobile-bar {
+      padding-top: 0;
+    }
+
+    .mobile-sheet {
+      max-height: 38dvh;
+    }
+
+    .mode-switch.mobile-open {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    @media (min-width: 600px) {
+      .bento-panel.mobile-open {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .selection-bar, .front-panel {
+        grid-column: 1 / -1;
+      }
+
+      .camera-nav {
+        grid-template-columns: repeat(8, 1fr);
+      }
+    }
+  }
+}
+
 /* ================= AZALTILMIŞ HAREKET TERCİHİ ================= */
 @media (prefers-reduced-motion: reduce) {
   .sk-line,
