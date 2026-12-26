@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>3D Kasa Montaj · NMMTAL Bilişim Teknolojileri</title>
+    <script type="module" crossorigin src="./assets/index-BRgHPcZZ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BhLPY55o.css">
+  </head>
+  <body class="workbench">
+    <header class="topbar" aria-label="Laboratuvar üst kontrol çubuğu">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2.5" width="16" height="19" rx="2.5" />
+            <rect x="7" y="5.5" width="7" height="7" rx="1" />
+            <line x1="7" y1="16" x2="17" y2="16" />
+            <circle cx="16.5" cy="7" r="1" />
+            <circle cx="16.5" cy="10.5" r="1" />
+          </svg>
+        </span>
+        <div class="brand-copy">
+          <h1>NMMTAL 3D Donanım Laboratuvarı</h1>
+          <span id="phase-badge" class="phase-badge" data-tone="neutral">Keşif Modu</span>
+        </div>
+      </div>
+
+      <nav class="mode-switch" aria-label="Çalışma modları">
+        <button type="button" class="mode-btn" data-mode="explore" aria-pressed="true">
+          Keşif &amp; Patlatılmış Görünüm
+        </button>
+        <button type="button" class="mode-btn" data-mode="guided" aria-pressed="false">
+          Rehberli Montaj
+        </button>
+        <button type="button" class="mode-btn" data-mode="free" aria-pressed="false">
+          Serbest Montaj
+        </button>
+      </nav>
+
+      <div class="telemetry" aria-label="Montaj ilerleme göstergeleri ve üst araçlar">
+        <div class="metric">
+          <span class="metric-label">Adım</span>
+          <strong id="metric-step" class="metric-value metric-step-val">11 / 11</strong>
+        </div>
+        <div class="metric metric-progress">
+          <div class="metric-row">
+            <span class="metric-label">İlerleme</span>
+            <strong id="metric-progress" class="metric-value metric-pct-val">%100</strong>
+          </div>
+          <span class="progress-track" aria-hidden="true">
+            <span id="progress-fill" class="progress-fill"></span>
+          </span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Süre</span>
+          <strong id="metric-time" class="metric-value metric-time-val">00:00</strong>
+        </div>
+
+        <button
+          type="button"
+          id="mute-toggle"
+          class="top-action-btn mute-btn"
+          aria-label="Sesi kapat"
+          aria-pressed="false"
+          aria-keyshortcuts="M"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="sound-waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+          </svg>
+          <span id="mute-label">Sesi Kapat</span>
+        </button>
+
+        <button
+          type="button"
+          id="reset-btn"
+          class="top-action-btn reset-btn"
+          aria-label="Montajı sıfırla ve yeniden başlat"
+          hidden
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Montajı Sıfırla</span>
+        </button>
+      </div>
+    </header>
+
+    <main id="stage" class="stage">
+      <canvas aria-label="3D ATX bilgisayar kasası. Döndürmek için sürükleyin, bileşen seçmek için dokunun."></canvas>
+
+      <div id="status" class="stage-skeleton liquid-glass" role="status" aria-live="polite">
+        <div class="skeleton-bars" aria-hidden="true">
+          <span class="sk-line sk-wide"></span>
+          <span class="sk-line sk-mid"></span>
+          <span class="sk-line sk-short"></span>
+        </div>
+        <p class="status-text">3D donanım sahnesi hazırlanıyor…</p>
+      </div>
+    </main>
+
+    <div id="stage-overlays" class="stage-overlays">
+      <div id="stage-cue" class="stage-cue liquid-glass" aria-live="polite" hidden></div>
+
+      <section
+        id="warning-card"
+        class="glass-card warning-card liquid-glass"
+        role="alert"
+        aria-live="assertive"
+        hidden
+      >
+        <div class="card-head">
+          <span id="warning-badge" class="status-pill" data-tone="support">Montaj Uyarısı</span>
+          <button type="button" id="warning-close" class="icon-close" aria-label="Uyarıyı kapat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="warning-title" class="card-title">Ön koşul bileşen eksik</h2>
+        <p id="warning-body" class="card-text"></p>
+        <div id="warning-actions" class="card-actions" hidden></div>
+      </section>
+
+      <article
+        id="part-card"
+        class="glass-card part-card liquid-glass"
+        aria-live="polite"
+        hidden
+      >
+        <div class="card-head">
+          <div class="card-badges">
+            <span id="part-status-badge" class="status-pill" data-tone="accent">Takılı</span>
+            <span id="part-code-badge" class="code-pill">ATX</span>
+          </div>
+          <button type="button" id="part-close" class="icon-close" aria-label="Parça bilgi kartını kapat">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="part-title-row">
+          <span id="part-card-icon" class="part-card-icon" aria-hidden="true"></span>
+          <div class="part-title-copy">
+            <h2 id="part-title" class="card-title"></h2>
+            <p id="part-socket" class="part-socket"></p>
+          </div>
+        </div>
+
+        <p id="part-duty" class="card-text"></p>
+
+        <div id="part-cooler-block" class="info-block cooler-card-block" hidden>
+          <span class="info-label">Soğutucu Tipi</span>
+          <div class="cooler-segmented" role="group" aria-label="Soğutucu tipi seçimi">
+            <button type="button" class="cooler-seg-btn" data-cooler-option="air" aria-pressed="true">
+              Hava Soğutma
+            </button>
+            <button type="button" class="cooler-seg-btn" data-cooler-option="aio" aria-pressed="false">
+              Sıvı Soğutma
+            </button>
+          </div>
+          <p id="part-cooler-hint" class="cooler-hint" role="status" aria-live="polite" hidden></p>
+        </div>
+
+        <div id="part-connect-block" class="info-block connect-card-block" hidden>
+          <div class="connect-block-head">
+            <span class="info-label">Port Seçimi</span>
+            <span id="part-monitor-state" class="port-state-note" hidden></span>
+          </div>
+          <div id="part-port-options" class="port-picker-grid" role="group" aria-label="Bağlanabilir portlar"></div>
+        </div>
+
+        <div id="part-ports-block" class="info-block">
+          <span class="info-label">Arka Panel Bağlantıları</span>
+          <div id="part-ports" class="port-list"></div>
+        </div>
+
+        <div id="part-deps-block" class="info-block">
+          <span id="part-deps-label" class="info-label">Montaj Ön Koşulu</span>
+          <p id="part-deps" class="info-copy"></p>
+        </div>
+
+        <div id="part-tip-block" class="info-block tip-block">
+          <span id="part-tip-label" class="info-label">Montaj İpucu</span>
+          <p id="part-tip" class="info-copy"></p>
+        </div>
+
+        <div id="part-card-cta" class="card-actions" hidden>
+          <button type="button" id="part-focus-btn" class="secondary-btn" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" />
+            </svg>
+            <span id="part-focus-label">Yakınlaş</span>
+          </button>
+          <button type="button" id="part-remove-btn" class="secondary-btn" hidden>Parçayı Sök</button>
+          <button type="button" id="part-install-btn" class="primary-btn" hidden>
+            Kasa İçine Tak
+          </button>
+          <button type="button" id="part-rear-btn" class="secondary-btn" hidden>
+            Arka Panelde Gör
+          </button>
+          <button type="button" id="part-front-btn" class="secondary-btn" hidden>Ön Panel</button>
+        </div>
+      </article>
+
+      <section
+        id="post-card"
+        class="glass-card post-card liquid-glass"
+        role="region"
+        aria-label="POST tanı raporu"
+        aria-live="polite"
+        hidden
+      >
+        <div class="card-head">
+          <span id="post-badge" class="status-pill" data-tone="accent">Tanı Raporu</span>
+          <button type="button" id="post-close" class="icon-close" aria-label="POST raporunu gizle">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <h2 id="post-title" class="card-title">POST Başarılı</h2>
+        <p id="post-summary" class="card-text"></p>
+
+        <div class="post-metrics">
+          <div class="post-stat">
+            <span>Takılı Bileşen</span>
+            <strong id="post-installed-count">11 / 11</strong>
+          </div>
+          <div class="post-stat">
+            <span>Geçen Süre</span>
+            <strong id="post-elapsed-time">00:00</strong>
+          </div>
+        </div>
+
+        <div id="post-errors-group" class="diag-group" hidden>
+          <span class="info-label diag-label-fault">Engelleyici Arızalar</span>
+          <ul id="post-errors" class="diag-list" data-tone="support"></ul>
+        </div>
+
+        <div id="post-warnings-group" class="diag-group" hidden>
+          <span class="info-label diag-label-warn">Donanım Uyarıları</span>
+          <ul id="post-warnings" class="diag-list" data-tone="neutral"></ul>
+        </div>
+
+        <div class="card-actions">
+          <button type="button" id="post-action-btn" class="primary-btn">Gücü Kapat</button>
+          <button type="button" id="post-dismiss-btn" class="secondary-btn" hidden>
+            Sistemi Çalışır Bırak
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <section class="camera-dock" aria-label="Kamera açıları, yakınlaştırma ve görünüm anahtarları">
+      <div class="dock-group">
+        <nav id="camera-nav" class="camera-nav" aria-label="Hazır kamera açıları"></nav>
+      </div>
+
+      <div class="dock-zoom" role="group" aria-label="Kamera yakınlaştırma ve sıfırlama">
+        <button
+          type="button"
+          id="cam-zoom-out"
+          class="cam-tool-btn"
+          aria-label="Kamerayı uzaklaştır"
+          title="Uzaklaştır (−)"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 12h12" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="cam-zoom-in"
+          class="cam-tool-btn"
+          aria-label="Kamerayı yakınlaştır"
+          title="Yakınlaştır (+)"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 6v12M6 12h12" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="cam-reset-btn"
+          class="cam-tool-btn cam-reset-btn"
+          aria-label="Kamerayı genel görünüme sıfırla"
+          title="Kamerayı sıfırla"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Sıfırla</span>
+        </button>
+      </div>
+
+      <div class="dock-switches">
+        <button
+          type="button"
+          id="door-switch"
+          class="switch-btn"
+          role="switch"
+          aria-checked="false"
+        >
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span id="door-label" class="switch-text">Yan Cam · Kapalı</span>
+        </button>
+
+        <button
+          type="button"
+          id="explode-switch"
+          class="switch-btn"
+          role="switch"
+          aria-checked="false"
+        >
+          <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          <span class="switch-text">Patlatılmış Görünüm</span>
+        </button>
+      </div>
+    </section>
+
+    <aside class="bento-panel" aria-label="Bento parça rafı, dış bağlantılar ve güç kontrolleri">
+      <div class="bento-head">
+        <div class="shelf-tabs" role="tablist" aria-label="Bileşen ve dış bağlantı sekmeleri">
+          <button
+            type="button"
+            id="tab-parts"
+            class="shelf-tab"
+            role="tab"
+            data-shelf="parts"
+            aria-selected="true"
+          >
+            <span>Bileşen Rafı</span>
+            <strong id="tab-parts-count" class="tab-count">11/11</strong>
+          </button>
+          <button
+            type="button"
+            id="tab-peripherals"
+            class="shelf-tab"
+            role="tab"
+            data-shelf="peripherals"
+            aria-selected="false"
+          >
+            <span>Dış Bağlantılar</span>
+            <strong id="tab-peripherals-count" class="tab-count">0/6</strong>
+          </button>
+        </div>
+        <p id="bento-subtitle" class="bento-subtitle">
+          Bileşenlere dokunarak görev ve bağlantılarını incele.
+        </p>
+      </div>
+
+      <div id="desk-actions" class="desk-toolbar" role="group" aria-label="Dış bağlantı araçları" hidden>
+        <button type="button" class="desk-tool-btn desk-tool-primary" id="desk-all">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 7H6a4 4 0 0 0 0 8h3M15 7h3a4 4 0 0 1 0 8h-3M8 11h8" />
+          </svg>
+          <span>Tümünü Bağla</span>
+        </button>
+        <button type="button" class="desk-tool-btn" id="desk-rear-io" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="14" rx="2" />
+            <path d="M7.5 9.5h3v2h-3zM13.5 9.5h3v2h-3zM7.5 14h9" />
+          </svg>
+          <span id="desk-rear-label">Arka I/O</span>
+        </button>
+      </div>
+      <div class="cooler-control" aria-label="İşlemci soğutucu tipi kontrolü">
+        <div class="cooler-segmented" role="group" aria-label="İşlemci soğutucu tipi seçici">
+          <button type="button" class="cooler-seg-btn" data-cooler-option="air" aria-pressed="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="2" />
+              <path d="M12 4v6M20 12h-6M12 20v-6M4 12h6" />
+            </svg>
+            <span>Hava Soğutma</span>
+          </button>
+          <button type="button" class="cooler-seg-btn" data-cooler-option="aio" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3.5c-2.2 3.6-6 6.8-6 10.7a6 6 0 0 0 12 0c0-3.9-3.8-7.1-6-10.7Z" />
+            </svg>
+            <span>Sıvı Soğutma</span>
+          </button>
+        </div>
+        <p id="shelf-cooler-hint" class="cooler-hint" role="status" aria-live="polite" hidden></p>
+      </div>
+
+      <div id="bento-grid" class="bento-grid" role="list" aria-label="Bilgisayar parçaları"></div>
+
+      <div class="bento-footer">
+        <div id="selection-bar" class="selection-bar" hidden>
+          <div class="selection-copy">
+            <span class="selection-label">Seçili bileşen</span>
+            <strong id="selection-name"></strong>
+          </div>
+          <button type="button" id="shelf-install-btn" class="install-action-btn">
+            Yuvaya Tak
+          </button>
+        </div>
+
+        <div class="front-panel" aria-label="PSU besleme, ön panel güç, Reset ve durum LED göstergeleri">
+          <div class="supply-strip" role="group" aria-label="PSU güç kablosu ve arka şalter kontrolleri">
+            <button
+              type="button"
+              id="ac-cable-btn"
+              class="supply-btn"
+              data-connected="false"
+              aria-pressed="false"
+            >
+              <span class="supply-indicator" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-6 6v3" />
+                </svg>
+              </span>
+              <span class="supply-copy">
+                <span class="supply-label">AC Güç Kablosu</span>
+                <strong id="ac-cable-state" class="supply-value">Çıkarık · Tak</strong>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              id="psu-switch-btn"
+              class="supply-btn"
+              data-on="false"
+              aria-pressed="false"
+            >
+              <span id="psu-rocker-pill" class="rocker-pill" aria-hidden="true">0</span>
+              <span class="supply-copy">
+                <span class="supply-label">PSU Şalteri</span>
+                <strong id="psu-switch-state" class="supply-value">0 Kapalı</strong>
+              </span>
+            </button>
+          </div>
+
+          <div class="led-strip" role="status" aria-live="polite" aria-label="Kasa ön panel LED durumları">
+            <div id="power-led-pill" class="led-item" data-led="power" data-state="off">
+              <span class="led-dot" aria-hidden="true"></span>
+              <span class="led-name">Power LED</span>
+              <strong id="power-led-state" class="led-value">Kapalı</strong>
+            </div>
+            <div id="hdd-led-pill" class="led-item" data-led="hdd" data-state="off">
+              <span class="led-dot" aria-hidden="true"></span>
+              <span class="led-name">HDD LED</span>
+              <strong id="hdd-led-state" class="led-value">Kapalı</strong>
+            </div>
+          </div>
+
+          <div class="power-row">
+            <button type="button" id="post-btn" class="power-btn">
+              <span class="power-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                  <path d="M12 3v9" />
+                  <path d="M17.66 6.34a8 8 0 1 1-11.32 0" />
+                </svg>
+              </span>
+              <span id="post-btn-text">Güç / POST Testi</span>
+            </button>
+
+            <button
+              type="button"
+              id="system-reset-btn"
+              class="power-aux-btn reset-case-btn"
+              aria-label="Reset düğmesi ile çalışan sistemi yeniden başlat"
+              title="Sistemi yeniden başlat (Reset)"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0 2 5.3" />
+                <path d="M20 4v7h-7" />
+              </svg>
+              <span>Reset</span>
+            </button>
+
+            <button
+              type="button"
+              id="show-report-btn"
+              class="power-aux-btn"
+              hidden
+              aria-label="POST tanı raporunu göster"
+            >
+              Rapor
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <dialog
+      id="shutdown-dialog"
+      class="glass-card shutdown-modal liquid-glass"
+      aria-labelledby="shutdown-title"
+      aria-describedby="shutdown-question"
+      hidden
+    >
+      <div class="card-head">
+        <span class="status-pill" data-tone="support">Güç Yönetimi</span>
+      </div>
+      <div class="shutdown-head">
+        <span class="shutdown-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M12 3v9" />
+            <path d="M17.66 6.34a8 8 0 1 1-11.32 0" />
+          </svg>
+        </span>
+        <h2 id="shutdown-title" class="card-title">Kapatma Onayı</h2>
+      </div>
+      <p id="shutdown-question" class="card-text">
+        Sistem şu an çalışıyor. Bilgisayarı kapatmak istiyor musun?
+      </p>
+      <div class="card-actions">
+        <button type="button" id="shutdown-cancel" class="secondary-btn" autofocus>İptal</button>
+        <button type="button" id="shutdown-confirm" class="primary-btn" data-tone="support">Kapat</button>
+      </div>
+    </dialog>
+
+  </body>
+</html>
