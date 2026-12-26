@@ -6,6 +6,8 @@ export const views = {
   gpu: { title: 'Ekran Kartı', target: [-55, -35, 24], yaw: 12, pitch: -24, span: [411, 224] },
   rear: { title: 'Arka Panel', target: [-215, -3, 0], yaw: -94, pitch: 3, span: [305, 508] },
   front: { title: 'Ön Panel', target: [174, 227, 0], yaw: 90, pitch: 62, span: [232, 158] },
+  desk: { title: 'Masa', target: [-603, -34, 94], yaw: -10, pitch: 19, span: [1940, 910] },
+  rearIO: { title: 'Arka I/O', target: [-216, 79, -13], yaw: -90, pitch: 0, span: [203, 292] },
 }
 
 // Ayrılan parçalar için kamera odak noktaları.

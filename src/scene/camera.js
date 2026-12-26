@@ -80,7 +80,7 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     return {
       target: box.getCenter(new Vector3()).toArray(),
       yaw: top ? 90 : Object.hasOwn(rearPorts, id) ? -90 : 0,
-      pitch: top ? 78 : 0, span: [span, span],
+      pitch: top ? 78 : ['mouse', 'keyboard', 'ethernet_cable'].includes(id) ? 62 : 0, span: [span, span],
     }
   }
 

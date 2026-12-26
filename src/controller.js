@@ -1,6 +1,8 @@
 import { MathUtils } from 'three'
 import { createSoundEngine } from './audio/soundEngine.js'
-import { coolers, frontPorts, isMounted, parts, rearPorts } from './data/parts.js'
+import { coolers, frontPorts, isMounted, parts, peripherals, rearPorts } from './data/parts.js'
+import { PeripheralConnections } from './logic/peripherals.js'
+import { createDesk } from './scene/desk.js'
 import { views } from './data/views.js'
 import { AssemblyEngine } from './logic/assemblyEngine.js'
 import { Exploration } from './logic/exploration.js'
@@ -21,6 +23,14 @@ export function createController(computer, camera, canvas, reduced) {
   const exploration = new Exploration()
   const spread = explodedView(pc, reduced)
   const assembly = assemblyScene(computer, reduced)
+  const desk = createDesk(pc)
+  const sessions = { explore: new PeripheralConnections(), assembly: new PeripheralConnections() }
+  const sessionKey = () => engine.mode === 'explore' ? 'explore' : 'assembly'
+  const connections = () => sessions[sessionKey()]
+  const isDevice = id => Object.hasOwn(peripherals, id)
+  let deskMode = false
+  let renderedLinks
+  let highlightedDevice
   const listeners = new Set()
   let view = 'general'
   let focusedId = null
@@ -38,11 +48,26 @@ export function createController(computer, camera, canvas, reduced) {
       ...snapshot, ...exploration.state, camera: view, focusedId, doorOpen: open,
       phase: powerTransition?.phase ?? snapshot.phase, shutdownPrompt,
       installing: pending?.id ?? null, feedback, muted: sound.isMuted(),
+      deskMode, peripherals: connections().links, monitorStatus: desk.screen.status,
+      targetingPort: deskMode && !desk.visible && isDevice(exploration.state.selectedId),
     }
   }
 
   function notify() {
     const snapshot = state()
+    const links = snapshot.peripherals
+    const device = isDevice(snapshot.selectedId) ? snapshot.selectedId : null
+    if (links !== renderedLinks || device !== highlightedDevice) {
+      picking.highlightPorts(device ? connections().available(device, snapshot.installed) : [])
+      highlightedDevice = device
+      if (links !== renderedLinks) {
+        desk.sync(links)
+        renderedLinks = links
+        changed = true
+      }
+    }
+    desk.screen.sync(snapshot, links)
+    snapshot.monitorStatus = desk.screen.status
     for (const listener of listeners) listener(snapshot)
   }
 
@@ -68,11 +93,26 @@ export function createController(computer, camera, canvas, reduced) {
 
   function setCamera(id) {
     if (!Object.hasOwn(views, id)) throw new RangeError('Bilinmeyen kamera açısı.')
+    const external = id === 'desk' || id === 'rearIO'
+    if (external && engine.mode === 'explore') {
+      exploration.setExploded(false)
+      spread(0, false, rig, true)
+    }
+    const panel = id === 'rear' || id === 'front' || id === 'rearIO'
+    deskMode = external || (panel && deskMode)
+    const selected = exploration.state.selectedId
+    if ((isDevice(selected) && !deskMode) || (external && selected && !isDevice(selected))) {
+      exploration.select(null)
+      assembly.target(null)
+    }
+    desk.show(id === 'desk', id === 'desk' || (panel && !exploration.state.exploded))
+    changed = true
     rig.select(id)
   }
 
   function focusPart(id, instance) {
     if (pending || !Object.hasOwn(parts, id)) return false
+    if (isDevice(id) && !desk.visible) setCamera('desk')
     const object = instance ?? pc.getObjectByName(id)
     if (!object) return false
     for (let item = object; item; item = item.parent) if (!item.visible) return false
@@ -107,6 +147,10 @@ export function createController(computer, camera, canvas, reduced) {
 
   function setExploded(value) {
     if (engine.mode !== 'explore') return false
+    if (value) {
+      if (deskMode) setCamera('general')
+      desk.show(false, false)
+    }
     if (exploration.state.exploded !== Boolean(value)) sound.effect('slide')
     exploration.setExploded(Boolean(value))
     assembly.target(null, false, !value && exploration.state.selectedId === 'psu')
@@ -142,6 +186,7 @@ export function createController(computer, camera, canvas, reduced) {
     if (pending) return busy
     if (id != null && !Object.hasOwn(parts, id)) return report({ ok: false, message: 'Geçersiz parça.' })
     const { mode, installed } = engine.state
+    if (isDevice(id) && !deskMode) setCamera('desk')
     if (mode !== 'explore' && Object.hasOwn(frontPorts, id)) {
       return report({ ok: false, message: 'Ön panel portlarını Keşif modunda inceleyebilirsin.' })
     }
@@ -183,6 +228,7 @@ export function createController(computer, camera, canvas, reduced) {
     if (pending) return busy
     const result = engine.uninstall(id)
     if (result.ok) {
+      connections().prune(engine.state.installed)
       sound.stop()
       sound.effect('click')
       exploration.select(null)
@@ -243,7 +289,10 @@ export function createController(computer, camera, canvas, reduced) {
     const result = engine.runPost()
     sound.post(result, engine.state.installed)
     assembly.power(result.ok, result.hasStorage)
-    if (result.ok && !exploration.state.exploded && view !== 'front') setCamera('general')
+    if (result.ok && !exploration.state.exploded) {
+      if (deskMode && !desk.visible) setCamera('desk')
+      else if (!deskMode && view !== 'front') setCamera('general')
+    }
     return report(result)
   }
 
@@ -277,14 +326,35 @@ export function createController(computer, camera, canvas, reduced) {
     return report({ ok: true, message: 'Sistem yeniden başlatılıyor…' })
   }
 
-  function onPick(hit) {
+  function changePeripheral(action) {
+    if (pending) return busy
+    if (powerTransition || shutdownPrompt) return switching
+    const result = action(connections(), engine.state.installed)
+    if (result.ok) {
+      sound.effect('click')
+      exploration.select(null)
+      assembly.target(null)
+      if (view !== 'desk') setCamera('desk')
+    }
+    return report(result)
+  }
+
+  function connectPeripheral(id, port) {
+    return changePeripheral((session, installed) => session.connect(id, port, installed))
+  }
+
+  function onPick(hit, port) {
     if (hit === 'power-button') return triggerPower()
     if (hit === 'reset-button') return triggerReset()
     if (hit === 'psu-switch') return changeSupply('togglePsuSwitch')
-    if (hit === 'psu-inlet') return changeSupply(engine.state.ac_power_cable ? 'disconnectPowerCable' : 'connectPowerCable')
+    if (hit === 'psu-inlet') {
+      if (isDevice(exploration.state.selectedId)) return report({ ok: false, message: 'Bu giriş yalnızca kasa güç kablosu içindir.' })
+      return changeSupply(engine.state.ac_power_cable ? 'disconnectPowerCable' : 'connectPowerCable')
+    }
     if (pending) return
     if (hit === 'slot') return install()
     const id = exploration.state.selectedId
+    if (port && isDevice(id)) return connectPeripheral(id, port)
     if (engine.mode !== 'explore' && id && !isMounted(id, engine.state.installed) && hit) {
       return report({ ok: false, message: 'Bu yuva seçtiğin parçaya uygun değil.' })
     }
@@ -294,17 +364,20 @@ export function createController(computer, camera, canvas, reduced) {
   function pickId(id) {
     const owner = parts[id]?.detailOf
     if (!owner) return id
+    if (owner === 'desk' || (isDevice(exploration.state.selectedId) && (owner === 'chassis' || Object.hasOwn(rearPorts, id)))) return id
     if (owner === 'chassis') return engine.mode === 'explore' ? id : null
     if (Object.hasOwn(rearPorts, id)) return engine.mode === 'explore' || view === 'rear' || Object.hasOwn(rearPorts, focusedId) ? id : owner
     return engine.mode === 'explore' ? id : owner
   }
 
-  const updatePicking = enablePicking(canvas, camera, computer, exploration, onPick, pickId, (id, instance) => {
+  const picking = enablePicking(canvas, camera, computer, exploration, onPick, pickId, (id, instance) => {
     if (engine.mode === 'explore') focusPart(id, instance)
-  })
+  }, desk.devices)
   assembly.sync(engine.state)
+  desk.screen.sync(engine.state, connections().links)
 
   function update(delta) {
+    if (desk.screen.update(delta)) notify()
     const doorMoving = Boolean(swing)
     if (powerTransition && !powerTransition.advance(delta)) {
       const restart = powerTransition.phase === 'resetting'
@@ -344,7 +417,11 @@ export function createController(computer, camera, canvas, reduced) {
       return () => listeners.delete(listener)
     },
     setMode(mode) { engine.setMode(mode); sync() },
-    reset(options) { engine.reset(options); sync() },
+    reset(options) {
+      engine.reset(options)
+      sessions[sessionKey()] = new PeripheralConnections()
+      sync()
+    },
     canInstall: id => engine.canInstall(id),
     selectPart, install, uninstall, runPost, powerOff, triggerPower, confirmShutdown, triggerReset,
     togglePsuSwitch: () => changeSupply('togglePsuSwitch'),
@@ -352,6 +429,13 @@ export function createController(computer, camera, canvas, reduced) {
     disconnectPowerCable: () => changeSupply('disconnectPowerCable'),
     isPowerCableConnected: () => engine.state.ac_power_cable,
     isPsuSwitchOn: () => engine.state.psuSwitchOn,
+    connectPeripheral,
+    disconnectPeripheral: id => changePeripheral(session => session.disconnect(id)),
+    connectAllPeripherals: () => changePeripheral((session, installed) => session.connectAll(installed)),
+    getPeripheralState: () => ({ connections: connections().links, monitorStatus: desk.screen.status }),
+    getAvailablePorts: id => connections().available(id, engine.state.installed),
+    focusDeskView: () => setCamera('desk'),
+    focusRearIO: () => setCamera('rearIO'),
     setCamera, setExploded, setCooler,
     zoomIn() { rig.zoom(1.3) },
     zoomOut() { rig.zoom(1 / 1.3) },
@@ -363,5 +447,5 @@ export function createController(computer, camera, canvas, reduced) {
       if (!exploration.state.exploded && !pending) setDoor(!open)
     },
   }
-  return { api, resize: rig.resize, update, updatePicking }
+  return { api, resize: rig.resize, update, updatePicking: picking.update }
 }

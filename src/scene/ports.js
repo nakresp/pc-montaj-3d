@@ -104,16 +104,16 @@ export function motherboardIO(board) {
       usbA(group(usb, 'port-instance', x, y), 0, 0, y === 66 ? m.graphite : blue)
     }
   }
-  video(group(plate, 'motherboard_hdmi'), -11, 43, 'HDMI')
-  video(group(plate, 'motherboard_dp'), 11, 43, 'DP')
-  const typeC = group(plate, 'usb_c')
-  const lan = group(plate, 'rj45')
-  usbC(typeC, -11, -23)
-  ethernet(lan, 10, -23)
-  label(typeC, 'USB-C', 6, -11, -36, 1)
-  label(lan, 'LAN', 6, 10, -36, 1)
+  video(group(plate, 'motherboard_hdmi', -11, 43), 0, 0, 'HDMI')
+  video(group(plate, 'motherboard_dp', 11, 43), 0, 0, 'DP')
+  const typeC = group(plate, 'usb_c', -11, -23)
+  const lan = group(plate, 'rj45', 10, -23)
+  usbC(typeC, 0, 0)
+  ethernet(lan, 0, 0)
+  label(typeC, 'USB-C', 6, 0, -13, 1)
+  label(lan, 'LAN', 6, 0, -13, 1)
   const jacks = ['audio_in', 'audio_out', 'audio_mic']
-  jacks.forEach((id, i) => audioJack(group(plate, id), (i - 1) * 14, -62, jackColors[i]))
+  jacks.forEach((id, i) => audioJack(group(plate, id, (i - 1) * 14, -62), 0, 0, jackColors[i]))
   for (const y of [55, 27, -6, -47]) box(plate, m.dark, 41, 0.7, 0.5, 0, y, 0.3)
 }
 
@@ -121,7 +121,7 @@ export function gpuIO(gpu) {
   const plate = rearFace(gpu, 'gpu-io', -32, 7)
   box(plate, m.alloy, 144, 43, 3, 0, 0, -1.5, 1.5)
   box(plate, m.dark, 116, 20, 1, 0, 7, 0)
-  video(group(plate, 'gpu_hdmi'), -42, 10, 'HDMI')
+  video(group(plate, 'gpu_hdmi', -42, 10), 0, 0, 'HDMI')
   const dp = group(plate, 'gpu_dp')
   for (const x of [-14, 14, 42]) video(group(dp, 'port-instance', x, 10), 0, 0, 'DP')
   grille(plate, 116, 12, 0, -12, 0.4, 4, 'hex')

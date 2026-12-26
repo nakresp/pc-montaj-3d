@@ -22,6 +22,12 @@ const videoPortIcon = `<svg width="22" height="22" viewBox="0 0 24 24" fill="non
 </svg>`
 
 export const partIcons = {
+  monitor: deviceIcon('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10"/>'),
+  keyboard: deviceIcon('<rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/>'),
+  mouse: deviceIcon('<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M5 10h14M12 2v8"/>'),
+  ethernet_cable: deviceIcon('<path d="M5 3h14v11h-4v4H9v-4H5zM12 18v4M9 3v5m3-5v5m3-5v5"/>'),
+  speaker: deviceIcon('<rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="14" r="4"/><circle cx="12" cy="6" r="1"/>'),
+  printer: deviceIcon('<path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 14h12v7H6zM17 11h2"/>'),
   northbridge: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
     <rect x="4.5" y="5.5" width="15" height="13" rx="2" />
     <path d="M8 5.5v13M12 5.5v13M16 5.5v13M4.5 3.5v2M19.5 3.5v2M4.5 18.5v2M19.5 18.5v2" />
@@ -126,6 +132,10 @@ export const partIcons = {
     <rect x="14.5" y="11" width="6" height="6.5" rx="1.2" />
     <path d="M6.5 6V4M10 6V4M16.5 11V9M18.8 11V9M8.2 13v3a2.5 2.5 0 0 0 2.5 2.5h3.8" />
   </svg>`,
+}
+
+function deviceIcon(shape) {
+  return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + shape + '</svg>'
 }
 
 export const partSpecs = {

@@ -194,6 +194,7 @@
           <button type="button" id="part-rear-btn" class="secondary-btn" hidden>
             Arka Panelde Gör
           </button>
+          <button type="button" id="part-front-btn" class="secondary-btn" hidden>Ön Panel</button>
         </div>
       </article>
 
@@ -249,7 +250,6 @@
 
     <section class="camera-dock" aria-label="Kamera açıları, yakınlaştırma ve görünüm anahtarları">
       <div class="dock-group">
-        <span class="dock-caption">Kamera</span>
         <nav id="camera-nav" class="camera-nav" aria-label="Hazır kamera açıları"></nav>
       </div>
 
@@ -327,6 +327,10 @@
         <span id="shelf-badge" class="count-pill">11 / 11 Takılı</span>
       </div>
 
+      <div id="desk-actions" class="cooler-segmented" role="group" aria-label="Dış bağlantılar" hidden>
+        <button type="button" class="cooler-seg-btn" id="desk-all">Tümünü Bağla</button>
+        <button type="button" class="cooler-seg-btn" id="desk-back">Kasa İçine Dön</button>
+      </div>
       <div class="cooler-control" aria-label="İşlemci soğutucu tipi kontrolü">
         <div class="cooler-segmented" role="group" aria-label="İşlemci soğutucu tipi seçici">
           <button type="button" class="cooler-seg-btn" data-cooler-option="air" aria-pressed="true">

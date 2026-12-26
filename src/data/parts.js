@@ -81,6 +81,25 @@ export const rearPorts = {
     'Kesik köşeyi hizala. Kilitli fişi çıkarırken mandala bas.', 'gpu'),
 }
 
+function peripheral(ad, gorev, yuva, montajIpucu) {
+  return { ad, gorev, yuva, montajIpucu, detailOf: 'desk', arkaBaglantilar: [], bagimliliklar: [] }
+}
+
+export const peripherals = {
+  monitor: peripheral('Monitör', 'Bilgisayarın ürettiği görüntüyü gösteren bir çıkış birimidir.',
+    'HDMI veya DisplayPort', 'Harici ekran kartı varsa onun çıkışını kullan. Yoksa dahili grafik destekli işlemciyle anakart çıkışını kullanabilirsin.'),
+  keyboard: peripheral('Klavye', 'Tuşlara basarak metin ve komut girmeni sağlar.',
+    'USB-A', 'Klavye fişini ön veya arka paneldeki boş bir USB-A portuna tak.'),
+  mouse: peripheral('Fare', 'El hareketini işaretçi hareketine çevirir. Tıklayarak seçim yapmanı sağlar.',
+    'USB-A', 'Ön veya arka panelde boş bir USB-A portu seç.'),
+  ethernet_cable: peripheral('Ethernet kablosu', 'Bilgisayar ile ağ anahtarı veya yönlendirici arasında veri taşır.',
+    'RJ-45 (LAN)', 'Şeffaf fişin mandalını arka paneldeki ağ yuvasının çentiğiyle hizala.'),
+  speaker: peripheral('Hoparlör', 'Bilgisayardan gelen elektrik sinyalini duyulabilir sese dönüştürür.',
+    '3,5 mm ses çıkışı', 'Yeşil fişi arkadaki yeşil ses çıkışına veya ön ses jakına tak. Pembe jak mikrofon girişidir.'),
+  printer: peripheral('Yazıcı', 'Metin ve görüntüleri kâğıda aktaran bir çıkış birimidir.',
+    'USB-A', 'Veri kablosunun dikdörtgen ucunu öndeki veya arkadaki boş bir USB-A portuna tak.'),
+}
+
 const modernChipset = 'Modern sistemlerde bu görevler işlemci (CPU) ve platform denetleyicisinde (PCH) birleşir.'
 
 function bridge(ad, gorev, yuva) {
@@ -94,6 +113,7 @@ function bridge(ad, gorev, yuva) {
 }
 
 export const parts = {
+  ...peripherals,
   ...frontPorts,
   ...rearPorts,
   northbridge: bridge('Kuzey Köprüsü (Northbridge)',
@@ -209,5 +229,5 @@ export function partData(id, coolerType = 'air') {
 }
 
 export function isMounted(id, installed) {
-  return Object.hasOwn(frontPorts, id) || installed.includes(parts[id]?.detailOf ?? id)
+  return Object.hasOwn(peripherals, id) || Object.hasOwn(frontPorts, id) || installed.includes(parts[id]?.detailOf ?? id)
 }

@@ -1,13 +1,14 @@
 import { Raycaster, Vector2 } from 'three'
 import { frontPorts, parts } from '../data/parts.js'
+import { portTypes } from '../logic/peripherals.js'
 import { m } from './geometry.js'
 
-export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail) {
+export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail, devices) {
   const ray = new Raycaster()
   const pointer = new Vector2()
   const owners = new Map()
   const materials = new Map()
-  const roots = Object.entries(components)
+  const roots = Object.entries({ ...components, ...devices })
   roots.push(['power', pc.getObjectByName('power-plugs')])
   for (const id of Object.keys(frontPorts)) roots.push([id, pc.getObjectByName(id)])
   for (const [id, root] of roots) {
@@ -15,7 +16,7 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
       if (!mesh.isMesh) return
       let node = mesh
       while (node !== root && !Object.hasOwn(parts, node.name)) node = node.parent
-      const owner = node === root ? id : node.name
+      const owner = mesh.userData.portId ?? (node === root ? id : node.name)
       owners.set(mesh, owner)
       if (!materials.has(owner)) materials.set(owner, new Map())
       const copies = materials.get(owner)
@@ -33,13 +34,15 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
     })
   }
 
+  let available = new Set()
   function highlight() {
     const { selectedId, hoveredId } = exploration.state
     for (const [id, copies] of materials) {
+      const type = portTypes[id] ?? id
       for (const [original, copy] of copies) {
         copy.emissive.copy(original.emissive)
-        if (id === selectedId) copy.emissive.setHex(0x108d78)
-        else if (id === hoveredId) copy.emissive.setHex(0x75501f)
+        if (type === selectedId || available.has(id)) copy.emissive.setHex(0x108d78)
+        else if (type === hoveredId) copy.emissive.setHex(0x75501f)
       }
     }
   }
@@ -60,12 +63,13 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
     const [hit] = ray.intersectObjects(targets, false)
     if (hit?.object.userData.panelButton) return hit.object.userData.panelButton
     if (hit?.object.userData.socket) return 'slot'
-    const id = pickId(owners.get(hit?.object) ?? null)
+    const port = hit?.object.userData.portId
+    const id = pickId(port ? portTypes[port] : owners.get(hit?.object) ?? null)
     if (focus && parts[id]?.detailOf) {
       const parent = hit.object.parent
       onDetail(id, parent.name === 'port-instance' ? parent : undefined)
     }
-    return id
+    return port ? { id, port } : id
   }
 
   let press = null
@@ -94,7 +98,9 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
   })
   canvas.addEventListener('pointerup', event => {
     if (press?.id === event.pointerId && !moved(event)) {
-      onPick(pick(event))
+      const hit = pick(event)
+      if (hit?.port) onPick(hit.id, hit.port)
+      else onPick(hit)
       if (event.pointerType !== 'touch') {
         position = event
         dirty = true
@@ -113,12 +119,18 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
 
   // Aynı karedeki işaretçi hareketlerini birleştir. Kamera veya parçalar
   // hareket ederken sabit işaretçinin altındaki nesneyi de yeniden değerlendir.
-  return moving => {
+  function update(moving) {
     if (position && (dirty || moving)) {
-      const hit = pick(position)
+      const result = pick(position)
+      const hit = result?.port ? result.id : result
       canvas.style.cursor = hit ? 'pointer' : ''
       exploration.hover(Object.hasOwn(parts, hit) ? hit : null)
     }
     dirty = false
   }
+  function highlightPorts(ids) {
+    available = new Set(ids)
+    highlight()
+  }
+  return { update, highlightPorts }
 }
