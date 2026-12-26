@@ -1,7 +1,22 @@
+import { faultScenarios } from '../data/faultScenarios.js'
 import { assemblyIds, coolers, isMounted, partData, parts, peripherals, rearPorts } from '../data/parts.js'
 import { portName, portTypes } from '../logic/peripherals.js'
 import { views } from '../data/views.js'
 import { partIcons, partSpecs } from './icons.js'
+
+const BOARD_MODE_KEY = 'pc-montaj-board-mode'
+const faultById = new Map(faultScenarios.map(item => [item.id, item]))
+const focusRegionNames = {
+  general: 'Kasa İçi',
+  board: 'Anakart Bölgesi',
+  psu: 'Güç Bölmesi',
+  gpu: 'Ekran Kartı',
+  rear: 'Arka Panel',
+  rearIO: 'Arka I/O Portları',
+  front: 'Ön Panel',
+  desk: 'Monitör & Masa',
+}
+const starSvg = filled => `<svg width="16" height="16" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.8-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3.2z"/></svg>`
 
 const cameraOrder = ['general', 'board', 'psu', 'gpu', 'rear', 'rearIO', 'front', 'desk']
 const cameraLabels = {
@@ -74,7 +89,52 @@ export function createLabUI(controller) {
   const muteToggle = byId('mute-toggle')
   const muteLabel = byId('mute-label')
   const soundWaves = byId('sound-waves')
+  const boardModeToggle = byId('board-mode-toggle')
   const resetBtn = byId('reset-btn')
+  const topbar = document.querySelector('.topbar')
+  const bentoPanel = byId('bento-panel')
+  const panelToggleBtn = byId('panel-toggle-btn')
+  const panelToggleLabel = byId('panel-toggle-label')
+
+  // V4 Arıza Teşhis HUD, vaka kartı ve tıkla-düzelt aksiyon balonu
+  const faultStrip = byId('fault-strip')
+  const faultDots = byId('fault-dots')
+  const faultMobileSummary = byId('fault-mobile-summary')
+  const faultMobileOrder = byId('fault-mobile-order')
+  const faultMobileDots = byId('fault-mobile-dots')
+  const faultMobileTitle = byId('fault-mobile-title')
+  const faultTopTitle = byId('fault-top-title')
+  const faultStarsCount = byId('fault-stars-count')
+  const faultPowerDock = byId('fault-power-dock')
+  const faultTestBtn = byId('fault-test-btn')
+  const faultTestLabel = byId('fault-test-label')
+  const faultPanel = byId('fault-panel')
+  const faultSheetCases = byId('fault-sheet-cases')
+  const faultStatusPill = byId('fault-status-pill')
+  const faultCardStars = byId('fault-card-stars')
+  const faultCardTitle = byId('fault-card-title')
+  const faultComplaint = byId('fault-complaint')
+  const faultHintBox = byId('fault-hint-box')
+  const faultHintList = byId('fault-hint-list')
+  const faultSolvedBox = byId('fault-solved-box')
+  const faultExplanation = byId('fault-explanation')
+  const faultStatTime = byId('fault-stat-time')
+  const faultStatHints = byId('fault-stat-hints')
+  const faultStatStars = byId('fault-stat-stars')
+  const faultAllDone = byId('fault-all-done')
+  const faultTotalStars = byId('fault-total-stars')
+  const faultTotalTime = byId('fault-total-time')
+  const faultActiveActions = byId('fault-active-actions')
+  const faultHintBtn = byId('fault-hint-btn')
+  const faultHintLabel = byId('fault-hint-label')
+  const faultFocusBtn = byId('fault-focus-btn')
+  const faultFocusLabel = byId('fault-focus-label')
+  const faultSolvedActions = byId('fault-solved-actions')
+  const faultNextBtn = byId('fault-next-btn')
+  const faultNextLabel = byId('fault-next-label')
+  const faultBubble = byId('fault-bubble')
+  const faultBubblePart = byId('fault-bubble-part')
+  const faultBubbleActions = byId('fault-bubble-actions')
 
   // Sahne üzeri Liquid Glass kartlar
   const statusSkeleton = byId('status')
@@ -177,19 +237,65 @@ export function createLabUI(controller) {
   let coolerGuidance = ''
   let lastCoreKey = ''
   let lastAnyCardOpen = false
+  let lastScenarioId = null
+  let lastFaultCompleted = false
+  let hadFaultSymptom = false
+  let panelCollapsed = false
+  let bubbleRaf = 0
+  let lastBubbleKey = ''
+  let lastBubblePos = ''
 
-  // Mobil paneller mevcut kartların içeriğini ve montaj durumunu paylaşır.
-  const mobile = matchMedia('(max-width: 768px)')
+  // Tek tık Tahta Modu (localStorage ile kalıcı)
+  let boardMode = false
+  try {
+    boardMode = window.localStorage?.getItem(BOARD_MODE_KEY) === 'true'
+  } catch { /* Kısıtlı depolama ortamında varsayılan görünümle devam et. */ }
+
+  function applyBoardMode(enabled) {
+    boardMode = Boolean(enabled)
+    document.body.dataset.boardMode = String(boardMode)
+    boardModeToggle.setAttribute('aria-pressed', String(boardMode))
+    boardModeToggle.setAttribute('aria-label', boardMode ? 'Tahta Modunu kapat' : 'Tahta Modunu aç')
+    try {
+      window.localStorage?.setItem(BOARD_MODE_KEY, String(boardMode))
+    } catch { /* Depolama kapalıysa oturum içi koru. */ }
+    lastBubblePos = ''
+    if (controller.state.faultSelection) positionFaultBubble(controller.state.faultSelection.partId)
+  }
+  applyBoardMode(boardMode)
+  boardModeToggle.addEventListener('click', () => applyBoardMode(!boardMode))
+
+  function applyPanelCollapsed(collapsed, mode = controller.state.mode) {
+    panelCollapsed = Boolean(collapsed)
+    document.body.dataset.panelCollapsed = String(panelCollapsed)
+    panelToggleBtn.setAttribute('aria-expanded', String(!panelCollapsed))
+    panelToggleLabel.textContent = panelCollapsed
+      ? (mode === 'troubleshoot' ? 'Vaka Kartı' : 'Paneli Aç')
+      : 'Paneli Gizle'
+    lastBubblePos = ''
+    if (controller.state.faultSelection) positionFaultBubble(controller.state.faultSelection.partId)
+  }
+  panelToggleBtn.addEventListener('click', () => applyPanelCollapsed(!panelCollapsed))
+
+  // Mobil paneller (<640px) mevcut kartların içeriğini ve montaj durumunu paylaşır.
+  const mobile = matchMedia('(max-width: 639px)')
   const mobileBar = byId('mobile-bar')
   const toast = byId('mobile-toast')
+  const bentoToggle = mobileBar.querySelector('[aria-controls="bento-panel"]')
   const infoToggle = mobileBar.querySelector('[aria-controls="stage-overlays"]')
+  const cameraToggle = mobileBar.querySelector('[aria-controls="camera-dock"]')
   let activeToggle = null
   let toastTimer
 
   function setMobileSheet(toggle = null) {
-    clearTimeout(toastTimer)
-    toast.hidden = true
-    if (!activeToggle && !toggle) return
+    if (!activeToggle && !toggle) {
+      faultMobileSummary.setAttribute('aria-expanded', 'false')
+      return
+    }
+    if (toggle) {
+      clearTimeout(toastTimer)
+      toast.hidden = true
+    }
     const previous = activeToggle
     activeToggle = toggle
     for (const button of mobileBar.children) {
@@ -198,19 +304,35 @@ export function createLabUI(controller) {
       sheet.classList.toggle('mobile-open', button === toggle)
       if (button === toggle) sheet.scrollTop = 0
     }
+    faultMobileSummary.setAttribute('aria-expanded', String(toggle === bentoToggle))
     if (!toggle && mobile.matches) previous?.focus({ preventScroll: true })
+  }
+
+  function syncMobileBarMode(mode = controller.state.mode) {
+    const diagnosing = mode === 'troubleshoot'
+    bentoToggle.textContent = diagnosing ? 'Vaka & İpucu' : 'Parçalar'
+    infoToggle.hidden = diagnosing
+    cameraToggle.hidden = diagnosing
+    mobileBar.dataset.troubleshoot = String(diagnosing)
+    if (diagnosing && (activeToggle === infoToggle || activeToggle === cameraToggle)) {
+      setMobileSheet()
+    }
   }
 
   function syncMobileLayout() {
     mobileBar.hidden = !mobile.matches
+    if (mobile.matches && panelCollapsed) applyPanelCollapsed(false)
     setMobileSheet()
   }
 
-  function showToast(message) {
-    setMobileSheet()
+  function showToast(message, tone = 'accent', durationMs = 2900) {
+    if (!message) return
+    if (mobile.matches && activeToggle) setMobileSheet()
+    clearTimeout(toastTimer)
+    toast.dataset.tone = tone
     toast.textContent = message
     toast.hidden = false
-    toastTimer = setTimeout(() => { toast.hidden = true }, 2800)
+    toastTimer = setTimeout(() => { toast.hidden = true }, durationMs)
   }
 
   function toggleMobileSheet(event) {
@@ -218,11 +340,246 @@ export function createLabUI(controller) {
     if (button) setMobileSheet(button === activeToggle ? null : button)
   }
 
+  faultMobileSummary.addEventListener('click', () => {
+    if (mobile.matches) setMobileSheet(activeToggle === bentoToggle ? null : bentoToggle)
+  })
+
   mobileBar.addEventListener('click', toggleMobileSheet)
   mobile.addEventListener('change', syncMobileLayout)
   syncMobileLayout()
 
+  // V4 6 vaka ilerleme noktaları (üst şerit + mobil alt çekmece)
+  const topDotButtons = new Map()
+  const sheetCaseButtons = new Map()
+  const mobileMiniDots = new Map()
+  for (const scenario of faultScenarios) {
+    const dotBtn = document.createElement('button')
+    dotBtn.type = 'button'
+    dotBtn.className = 'fault-dot-btn'
+    dotBtn.dataset.scenario = scenario.id
+    dotBtn.dataset.state = 'pending'
+    dotBtn.innerHTML = `<span class="fault-dot-glyph" aria-hidden="true"></span><span class="fault-dot-num">${scenario.order}</span>`
+    dotBtn.addEventListener('click', () => {
+      if (controller.state.mode === 'troubleshoot' && controller.state.fault?.scenarioId === scenario.id && !controller.state.fault?.completed) {
+        return
+      }
+      hadFaultSymptom = false
+      lastCoreKey = ''
+      controller.startFaultScenario(scenario.id)
+    })
+    faultDots.append(dotBtn)
+    topDotButtons.set(scenario.id, dotBtn)
+
+    const sheetBtn = document.createElement('button')
+    sheetBtn.type = 'button'
+    sheetBtn.className = 'fault-sheet-case-btn'
+    sheetBtn.dataset.scenario = scenario.id
+    sheetBtn.dataset.state = 'pending'
+    sheetBtn.textContent = 'V' + scenario.order
+    sheetBtn.addEventListener('click', () => {
+      hadFaultSymptom = false
+      lastCoreKey = ''
+      controller.startFaultScenario(scenario.id)
+    })
+    faultSheetCases.append(sheetBtn)
+    sheetCaseButtons.set(scenario.id, sheetBtn)
+
+    const mini = document.createElement('span')
+    mini.className = 'fault-mini-dot'
+    mini.dataset.state = 'pending'
+    faultMobileDots.append(mini)
+    mobileMiniDots.set(scenario.id, mini)
+  }
+
+  // V4 aksiyonları (Sistemi Test Et, 2 Aşamalı İpucu, Bölgeye Odaklan, Sonraki Vaka, Yüzer Balon)
+  faultTestBtn.addEventListener('click', () => {
+    lastCoreKey = ''
+    controller.triggerPower()
+  })
+
+  faultHintBtn.addEventListener('click', () => {
+    const hint = controller.revealFaultHint()
+    if (hint) {
+      lastCoreKey = ''
+      render(controller.state)
+    }
+  })
+
+  faultFocusBtn.addEventListener('click', () => {
+    const fault = controller.state.fault
+    if (!fault) return
+    const targetCam = fault.focusCamera
+    if (controller.state.camera !== targetCam) {
+      controller.setCamera(targetCam)
+    } else if (targetCam !== 'general') {
+      controller.setCamera('general')
+    } else {
+      controller.focusDeskView()
+    }
+  })
+
+  faultNextBtn.addEventListener('click', () => {
+    const fault = controller.state.fault
+    if (!fault) return
+    hadFaultSymptom = false
+    lastCoreKey = ''
+    if (fault.solvedCount >= faultScenarios.length) {
+      controller.startFaultScenario(faultScenarios[0].id)
+      return
+    }
+    const startIdx = fault.order % faultScenarios.length
+    let nextId = faultScenarios[startIdx].id
+    for (let offset = 0; offset < faultScenarios.length; offset++) {
+      const candidate = faultScenarios[(startIdx + offset) % faultScenarios.length]
+      const summaryEntry = fault.summary.find(item => item.id === candidate.id)
+      if (!summaryEntry?.completed) {
+        nextId = candidate.id
+        break
+      }
+    }
+    controller.startFaultScenario(nextId)
+  })
+
+  function nextStepHintAfterAction(partId, actionId, fallbackMessage) {
+    if ((partId === 'ram1' || partId === 'ram2') && actionId === 'remove') {
+      return 'RAM çıkarıldı · Yuvasına dokunup tam oturt.'
+    }
+    if (actionId === 'remove' && partId === 'cooler') {
+      return 'Soğutucu söküldü · İşlemciye dokunup termal macun sür.'
+    }
+    if (actionId === 'apply') {
+      return 'Termal macun sürüldü · İşlemciye dokunup soğutucuyu geri tak.'
+    }
+    return (fallbackMessage ? fallbackMessage + ' ' : '') + 'Sistemi Test Et ile kontrol et.'
+  }
+
+  function stopBubbleTracking() {
+    if (bubbleRaf) {
+      window.cancelAnimationFrame(bubbleRaf)
+      bubbleRaf = 0
+    }
+  }
+
+  function positionFaultBubble(partId) {
+    const point = controller.projectPartToScreen(partId)
+    if (!point) {
+      faultBubble.hidden = true
+      lastBubblePos = ''
+      return
+    }
+    if (faultBubble.hidden) faultBubble.hidden = false
+    const bw = faultBubble.offsetWidth || 216
+    const bh = faultBubble.offsetHeight || 92
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const topSafe = Math.ceil((topbar?.getBoundingClientRect().bottom || 50) + 10)
+    const powerRect = !faultPowerDock.hidden ? faultPowerDock.getBoundingClientRect() : null
+    const barRect = !mobileBar.hidden ? mobileBar.getBoundingClientRect() : null
+    const bottomLimit = barRect?.top
+      ? Math.min(vh - 10, barRect.top - 10)
+      : (powerRect?.height ? vh - 12 : vh - 12)
+
+    let rightLimit = vw - 12
+    if (!mobile.matches && !panelCollapsed && !bentoPanel.hidden) {
+      const panelRect = bentoPanel.getBoundingClientRect()
+      if (panelRect.width > 0 && point.y + bh / 2 > panelRect.top - 12) {
+        rightLimit = Math.max(bw + 24, panelRect.left - 12)
+      }
+    }
+
+    let rawX
+    let rawY
+    if (vw < 640) {
+      rawX = point.x - bw / 2
+      rawY = point.y - bh - 22
+      if (rawY < topSafe) rawY = point.y + 22
+    } else {
+      rawX = point.x + 22
+      if (rawX + bw > rightLimit) rawX = point.x - bw - 22
+      rawY = point.y - bh / 2
+    }
+
+    // Alt ortadaki Sistemi Test Et butonuyla çakışmayı önle
+    if (powerRect && powerRect.width > 0) {
+      const clampedPreviewX = Math.min(Math.max(12, rawX), Math.max(12, rightLimit - bw))
+      const overlapsPowerX = clampedPreviewX + bw > powerRect.left - 8 && clampedPreviewX < powerRect.right + 8
+      if (overlapsPowerX && rawY + bh > powerRect.top - 10) {
+        rawY = powerRect.top - bh - 12
+      }
+    }
+
+    const x = Math.round(Math.min(Math.max(12, rawX), Math.max(12, rightLimit - bw)))
+    const y = Math.round(Math.min(Math.max(topSafe, rawY), Math.max(topSafe, bottomLimit - bh)))
+    const posKey = x + ',' + y
+    if (posKey !== lastBubblePos) {
+      lastBubblePos = posKey
+      faultBubble.style.transform = `translate3d(${x}px, ${y}px, 0)`
+    }
+  }
+
+  function syncFaultBubble(state) {
+    const selection = state.mode === 'troubleshoot' && !state.installing ? state.faultSelection : null
+    if (!selection || !selection.actions?.length) {
+      stopBubbleTracking()
+      faultBubble.hidden = true
+      lastBubbleKey = ''
+      lastBubblePos = ''
+      return
+    }
+
+    const nextKey = selection.partId + ':' + selection.actions.map(item => item.id).join(',')
+    if (nextKey !== lastBubbleKey) {
+      lastBubbleKey = nextKey
+      lastBubblePos = ''
+      if (mobile.matches && activeToggle) setMobileSheet()
+      const partMeta = partData(selection.partId, state.coolerType) ?? parts[selection.partId]
+      faultBubblePart.textContent = partMeta?.ad ?? 'Seçili Bileşen'
+      faultBubbleActions.replaceChildren()
+      for (const action of selection.actions.slice(0, 2)) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'fault-action-btn'
+        btn.textContent = action.label
+        btn.addEventListener('click', () => {
+          lastCoreKey = ''
+          const res = controller.performFaultAction(selection.partId, action.id)
+          if (res.ok) {
+            hadFaultSymptom = false
+            showToast(nextStepHintAfterAction(action.partId ?? selection.partId, action.id, res.message), 'amber', 3200)
+          } else if (res.message) {
+            showToast(res.message, 'coral', 3000)
+          }
+        })
+        faultBubbleActions.append(btn)
+      }
+    }
+
+    positionFaultBubble(selection.partId)
+    if (!bubbleRaf) {
+      const tick = () => {
+        const live = controller.state
+        if (live.mode !== 'troubleshoot' || !live.faultSelection?.actions?.length) {
+          bubbleRaf = 0
+          faultBubble.hidden = true
+          return
+        }
+        positionFaultBubble(live.faultSelection.partId)
+        bubbleRaf = window.requestAnimationFrame(tick)
+      }
+      bubbleRaf = window.requestAnimationFrame(tick)
+    }
+  }
+
+  window.addEventListener('resize', () => {
+    lastBubblePos = ''
+    const sel = controller.state.faultSelection
+    if (sel) positionFaultBubble(sel.partId)
+  })
+
   function activeSeconds(mode) {
+    if (mode === 'troubleshoot') {
+      return Math.floor((controller.state.fault?.elapsedMs ?? 0) / 1000)
+    }
     return mode === 'explore' ? exploreSeconds : assemblySeconds
   }
 
@@ -617,6 +974,10 @@ export function createLabUI(controller) {
       event.preventDefault()
       return setMobileSheet()
     }
+    if (controller.state.mode === 'troubleshoot' && controller.state.selectedId) {
+      event.preventDefault()
+      return controller.selectPart(null)
+    }
     if (!postCard.hidden) {
       event.preventDefault()
       closePostOverlay()
@@ -996,6 +1357,185 @@ export function createLabUI(controller) {
     if (stageCue.textContent !== nextText) stageCue.textContent = nextText
   }
 
+  function faultSymptomToast(post) {
+    if (!post) return ''
+    if (post.faultResolved) return 'POST Başarılı · Tek kısa bip geldi, monitör görüntüsü açıldı.'
+    if (post.noPower || (post.beepPattern === 'none' && !post.fansSpin)) {
+      return 'Tepki yok · Kasa fanları ve güç LED’i çalışmadı.'
+    }
+    if (post.beepPattern === 'three-short') {
+      return 'POST hatası · 3 kısa bip sesi geldi, ekrana görüntü gitmiyor.'
+    }
+    if (post.monitorScreen === 'no-signal') {
+      return '1 kısa POST bipi geldi ancak monitörde “No Signal” yazıyor.'
+    }
+    if (post.monitorScreen === 'cmos-error') {
+      return 'Monitörde “CMOS Checksum Error” tarih ve ayar uyarısı var.'
+    }
+    if (post.beepPattern === 'overheat-ramp') {
+      return 'Fan devri hızla yükseliyor · İşlemci aşırı ısınıyor…'
+    }
+    if (post.monitorScreen === 'no-boot-device') {
+      return 'Monitörde “No Bootable Device Found” disk hatası görünüyor.'
+    }
+    return 'Arıza devam ediyor · Belirtileri inceleyip şüpheli parçaya dokun.'
+  }
+
+  function renderFaultHUD(state, busy) {
+    const { fault, post, camera } = state
+    const diagnosing = state.mode === 'troubleshoot' && Boolean(fault)
+    faultStrip.hidden = !diagnosing
+    faultPowerDock.hidden = !diagnosing
+    faultPanel.hidden = !diagnosing
+    if (!diagnosing) {
+      syncFaultBubble(state)
+      return
+    }
+
+    const scenario = faultById.get(fault.scenarioId) ?? faultScenarios[0]
+    const totalStarsEarned = fault.summary.reduce((sum, item) => sum + (item.stars ?? 0), 0)
+    const maxStars = faultScenarios.length * 3
+
+    // Üst tek satır vaka şeridi: 6 vaka ilerleme noktası, başlık ve yıldızlar
+    for (const item of fault.summary) {
+      const isCurrent = item.id === fault.scenarioId
+      const dotState = isCurrent && fault.completed ? 'solved-active'
+        : isCurrent ? 'active'
+        : item.completed ? 'solved' : 'pending'
+      const label = `Vaka ${item.order}: ${item.title}` +
+        (item.completed ? ` (Çözüldü, ${item.stars} yıldız)` : isCurrent ? ' (Aktif vaka)' : ' (Çözülmedi)')
+
+      const dotBtn = topDotButtons.get(item.id)
+      if (dotBtn) {
+        dotBtn.dataset.state = dotState
+        dotBtn.disabled = busy
+        dotBtn.setAttribute('aria-label', label)
+        dotBtn.title = label
+        if (isCurrent) dotBtn.setAttribute('aria-current', 'step')
+        else dotBtn.removeAttribute('aria-current')
+      }
+
+      const sheetBtn = sheetCaseButtons.get(item.id)
+      if (sheetBtn) {
+        sheetBtn.dataset.state = dotState
+        sheetBtn.disabled = busy
+        sheetBtn.setAttribute('aria-label', label)
+        if (isCurrent) sheetBtn.setAttribute('aria-current', 'step')
+        else sheetBtn.removeAttribute('aria-current')
+      }
+
+      const mini = mobileMiniDots.get(item.id)
+      if (mini) mini.dataset.state = dotState
+    }
+
+    faultTopTitle.textContent = `Vaka ${fault.order} · ${fault.title}`
+    faultStarsCount.textContent = `${totalStarsEarned}/${maxStars}`
+    faultMobileOrder.textContent = `V${fault.order}/6`
+    faultMobileTitle.textContent = fault.title
+
+    // Alt-orta ana güç / test butonu
+    const symptomActive = Boolean((post && !post.faultResolved) || hadFaultSymptom)
+    const testTone = fault.completed ? 'emerald' : symptomActive ? 'coral' : 'amber'
+    faultTestBtn.disabled = busy
+    faultTestBtn.dataset.tone = testTone
+    faultTestLabel.textContent = fault.completed
+      ? 'POST Başarılı · Çalışıyor'
+      : post?.autoShutdownMs
+        ? 'Fan Hızlanıyor · Testte…'
+        : post
+          ? 'Sistemi Yeniden Test Et'
+          : 'Sistemi Test Et'
+
+    // Sade Vaka & İpucu / Vaka Sonu Özet Kartı
+    const potentialStars = fault.completed ? fault.stars : Math.max(1, 3 - fault.hintsUsed)
+    faultCardStars.innerHTML = [1, 2, 3].map(idx => starSvg(idx <= potentialStars)).join('')
+    faultCardStars.dataset.tone = fault.completed ? 'emerald' : 'amber'
+    faultCardStars.setAttribute(
+      'aria-label',
+      fault.completed ? `Kazanılan yıldız: ${fault.stars} / 3` : `Mevcut yıldız potansiyeli: ${potentialStars} / 3`,
+    )
+
+    faultCardTitle.textContent = fault.title
+
+    if (fault.completed) {
+      const allSolved = fault.solvedCount >= faultScenarios.length
+      faultStatusPill.dataset.tone = 'emerald'
+      faultStatusPill.textContent = allSolved
+        ? '6/6 Vaka Tamamlandı'
+        : `Vaka ${fault.order}/6 Çözüldü`
+      faultComplaint.hidden = true
+      faultHintBox.hidden = true
+      faultActiveActions.hidden = true
+
+      faultSolvedBox.hidden = false
+      faultSolvedActions.hidden = false
+      faultExplanation.textContent = fault.explanation ?? scenario.solution.explanation
+      faultStatTime.textContent = formatDuration(Math.floor(fault.elapsedMs / 1000))
+      faultStatHints.textContent = `${fault.hintsUsed} / 2`
+      faultStatStars.textContent = `${fault.stars} / 3`
+
+      if (allSolved) {
+        const totalMs = fault.summary.reduce((sum, item) => sum + (item.elapsedMs ?? 0), 0)
+        faultAllDone.hidden = false
+        faultTotalStars.textContent = `${totalStarsEarned} / ${maxStars}`
+        faultTotalTime.textContent = formatDuration(Math.floor(totalMs / 1000))
+        faultNextLabel.textContent = '1. Vakadan Tekrar Başla'
+      } else {
+        faultAllDone.hidden = true
+        faultNextLabel.textContent = 'Sonraki Vaka'
+      }
+      faultNextBtn.disabled = busy
+    } else {
+      faultStatusPill.dataset.tone = symptomActive ? 'coral' : 'amber'
+      faultStatusPill.textContent = state.feedback?.autoShutdown
+        ? 'Isınma Koruması Kapattı'
+        : post
+          ? 'Arıza Belirtisi Saptandı'
+          : `Vaka ${fault.order}/6 · İncelemede`
+
+      faultComplaint.hidden = false
+      faultComplaint.textContent = fault.complaint
+      faultSolvedBox.hidden = true
+      faultSolvedActions.hidden = true
+      faultActiveActions.hidden = false
+
+      if (fault.hintsUsed > 0) {
+        faultHintBox.hidden = false
+        faultHintList.replaceChildren()
+        for (let i = 0; i < fault.hintsUsed; i++) {
+          const li = document.createElement('li')
+          li.textContent = scenario.hints[i]
+          faultHintList.append(li)
+        }
+      } else {
+        faultHintBox.hidden = true
+      }
+
+      const maxHints = scenario.hints.length
+      const allHintsRevealed = fault.hintsUsed >= maxHints
+      faultHintBtn.disabled = busy || allHintsRevealed
+      faultHintLabel.textContent = allHintsRevealed
+        ? `İpuçları Açık (${maxHints}/${maxHints})`
+        : `İpucu Al (${fault.hintsUsed + 1}/${maxHints})`
+
+      const focusCam = fault.focusCamera
+      const regionName = focusRegionNames[focusCam] ?? 'Şüpheli Bölge'
+      faultFocusBtn.disabled = busy
+      if (camera !== focusCam) {
+        faultFocusLabel.textContent = regionName
+        faultFocusBtn.dataset.active = 'false'
+      } else if (focusCam !== 'general') {
+        faultFocusLabel.textContent = 'Genel Görünüm'
+        faultFocusBtn.dataset.active = 'true'
+      } else {
+        faultFocusLabel.textContent = 'Monitör & Masa'
+        faultFocusBtn.dataset.active = 'false'
+      }
+    }
+
+    syncFaultBubble(state)
+  }
+
   function render(state) {
     const {
       mode, phase, installed, installing, selectedId,
@@ -1024,13 +1564,22 @@ export function createLabUI(controller) {
     const selectionChanged = selectedId !== lastSelectedId
     const postChanged = post !== lastPostRef
     const feedbackChanged = feedback !== lastFeedbackRef
+    const scenarioChanged = (state.fault?.scenarioId ?? null) !== lastScenarioId
+    const completedNow = Boolean(state.fault?.completed) && !lastFaultCompleted
+    if (scenarioChanged) {
+      lastScenarioId = state.fault?.scenarioId ?? null
+      hadFaultSymptom = false
+    }
+    lastFaultCompleted = Boolean(state.fault?.completed)
     if (postChanged) {
       lastPostRef = post
       postDismissed = Boolean(post?.ok && state.deskMode)
+      if (mode === 'troubleshoot' && post && !post.faultResolved) hadFaultSymptom = true
     }
     if (feedbackChanged) {
       lastFeedbackRef = feedback
       warningDismissed = false
+      if (mode === 'troubleshoot' && feedback?.autoShutdown) hadFaultSymptom = true
     }
     if (selectedId && selectionChanged && postDismissed === false && post?.ok) {
       postDismissed = true
@@ -1040,19 +1589,36 @@ export function createLabUI(controller) {
     const hasStorage = Boolean(
       post?.hasStorage ?? (installed.includes('ssd') || installed.includes('sata_hdd')),
     )
+    const faultKey = state.fault
+      ? [
+          state.fault.scenarioId, state.fault.hintsUsed, state.fault.completed,
+          state.fault.solvedCount, hadFaultSymptom,
+          state.faultSelection?.partId ?? '',
+          state.faultSelection?.actions.map(item => item.id).join(',') ?? '',
+        ].join(':')
+      : ''
 
     // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
     const coreKey = [
       mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
       camera ?? '', state.focusedId ?? '', state.muted, state.ac_power_cable, state.psuSwitchOn, doorOpen, exploded,
       state.deskMode, ...Object.values(state.peripherals),
-      state.coolerType, hasStorage, coolerGuidance, postDismissed, warningDismissed, resetNotice,
+      state.coolerType, hasStorage, coolerGuidance, postDismissed, warningDismissed, resetNotice, faultKey,
     ].join('|')
     if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {
-      renderStageCue(state, lastAnyCardOpen)
+      if (mode === 'troubleshoot') syncFaultBubble(state)
+      else renderStageCue(state, lastAnyCardOpen)
       return
     }
     lastCoreKey = coreKey
+
+    document.body.dataset.mode = mode
+    syncMobileBarMode(mode)
+    if (!panelCollapsed) {
+      panelToggleLabel.textContent = 'Paneli Gizle'
+    } else {
+      panelToggleLabel.textContent = mode === 'troubleshoot' ? 'Vaka Kartı' : 'Paneli Aç'
+    }
 
     // Üst çubuk Ses Aç / Kapat butonu
     muteToggle.setAttribute('aria-pressed', String(state.muted))
@@ -1105,7 +1671,7 @@ export function createLabUI(controller) {
     progressFill.style.transform = `scaleX(${progressRatio})`
     updateClockDisplay(mode)
 
-    resetBtn.hidden = mode === 'explore'
+    resetBtn.hidden = mode === 'explore' || mode === 'troubleshoot'
     resetBtn.disabled = busy
 
     // Kamera düğmeleri ve yakınlaştırma kontrolleri
@@ -1200,21 +1766,22 @@ export function createLabUI(controller) {
     }
 
     // Seçili raf parçası veya dış çevre birimi için hızlı eylem çubuğu
-    const selectedPeripheral = state.deskMode && selectedId && Object.hasOwn(peripherals, selectedId)
-    const selectedOnShelf = mode !== 'explore' && selectedId && !isMounted(selectedId, installed)
+    const selectedPartName = state.selectedPart?.ad ?? partData(selectedId, state.coolerType)?.ad ?? ''
+    const selectedPeripheral = mode !== 'troubleshoot' && state.deskMode && selectedId && Object.hasOwn(peripherals, selectedId)
+    const selectedOnShelf = mode !== 'explore' && mode !== 'troubleshoot' && selectedId && !isMounted(selectedId, installed)
     selectionBar.hidden = !(selectedOnShelf || selectedPeripheral)
     if (selectedPeripheral) {
       const connectedPort = state.peripherals[selectedId]
       selectionLabel.textContent = connectedPort ? 'Bağlı çevre birimi' : 'Seçili çevre birimi'
       selectionName.textContent = connectedPort
-        ? state.selectedPart.ad + ' · ' + portName(connectedPort)
-        : state.selectedPart.ad
+        ? selectedPartName + ' · ' + portName(connectedPort)
+        : selectedPartName
       shelfInstallBtn.textContent = connectedPort ? 'Bağlantıyı Sök' : 'Uygun Porta Bağla'
       shelfInstallBtn.dataset.tone = connectedPort ? 'support' : 'accent'
       shelfInstallBtn.disabled = busy
     } else if (selectedOnShelf) {
       selectionLabel.textContent = 'Seçili bileşen'
-      selectionName.textContent = state.selectedPart.ad
+      selectionName.textContent = selectedPartName
       shelfInstallBtn.textContent = selectedId === 'thermal_paste' ? 'Uygula' : 'Yuvaya Tak'
       shelfInstallBtn.dataset.tone = 'accent'
       shelfInstallBtn.disabled = busy
@@ -1287,10 +1854,14 @@ export function createLabUI(controller) {
     systemResetBtn.dataset.active = String(phase === 'running')
     showReportBtn.hidden = !(post && postDismissed)
 
-    // Liquid Glass kartların öncelik ve görünürlük yönetimi
-    const showWarning = feedback?.ok === false && !feedback.status && !warningDismissed
-    const showPost = Boolean(post) && !postDismissed && !showWarning
-    const showPart = Boolean(selectedId && state.selectedPart) && !showPost && !showWarning && !switching
+    // V4 Arıza Teşhis HUD ve aksiyon balonu
+    const diagnosing = mode === 'troubleshoot'
+    renderFaultHUD(state, busy)
+
+    // Liquid Glass kartların öncelik ve görünürlük yönetimi (V4'te eski kartlar gizlenir)
+    const showWarning = !diagnosing && feedback?.ok === false && !feedback.status && !warningDismissed
+    const showPost = !diagnosing && Boolean(post) && !postDismissed && !showWarning
+    const showPart = !diagnosing && Boolean(selectedId && state.selectedPart) && !showPost && !showWarning && !switching
 
     const newReport = showPost && (postChanged || postCard.hidden)
     const newPart = showPart && (selectionChanged || partCard.hidden)
@@ -1303,8 +1874,26 @@ export function createLabUI(controller) {
       partCard.hidden = true
     }
 
-    lastAnyCardOpen = showPost || showWarning || showPart
-    renderStageCue(state, lastAnyCardOpen)
+    lastAnyCardOpen = diagnosing || showPost || showWarning || showPart
+    if (diagnosing) stageCue.hidden = true
+    else renderStageCue(state, lastAnyCardOpen)
+
+    if (diagnosing) {
+      if (completedNow) {
+        if (panelCollapsed) applyPanelCollapsed(false, mode)
+        if (mobile.matches) setMobileSheet(bentoToggle)
+        else showToast(faultSymptomToast(post), 'emerald', 3400)
+      } else if (postChanged && post) {
+        const tone = post.beepPattern === 'overheat-ramp' ? 'amber' : 'coral'
+        showToast(faultSymptomToast(post), tone, 3400)
+      } else if (feedbackChanged && feedback?.autoShutdown) {
+        showToast(feedback.message || 'Sistem aşırı ısınma nedeniyle kapandı.', 'coral', 3600)
+      } else if (selectionChanged && selectedId && !state.faultSelection && !state.fault?.completed) {
+        const label = partData(selectedId, state.coolerType)?.ad ?? parts[selectedId]?.ad
+        if (label) showToast(label + ' · Bu parçada görünür bir arıza yok.', 'amber', 2200)
+      }
+      return
+    }
 
     if (!mobile.matches) return
     if (newReport || (showWarning && feedbackChanged)) {
@@ -1325,7 +1914,9 @@ export function createLabUI(controller) {
   // Saniyelik süre sayacı (POST Başarılı durumunda montaj süresini dondurur)
   const timerId = window.setInterval(() => {
     const { mode, phase } = controller.state
-    if (mode === 'explore') {
+    if (mode === 'troubleshoot') {
+      updateClockDisplay('troubleshoot')
+    } else if (mode === 'explore') {
       exploreSeconds += 1
       updateClockDisplay('explore')
     } else if (phase !== 'running') {
@@ -1339,6 +1930,7 @@ export function createLabUI(controller) {
 
   return {
     destroy() {
+      stopBubbleTracking()
       mobileBar.removeEventListener('click', toggleMobileSheet)
       mobile.removeEventListener('change', syncMobileLayout)
       clearTimeout(toastTimer)
