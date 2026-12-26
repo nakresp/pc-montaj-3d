@@ -85,3 +85,11 @@ test('POST güçsüzken yalnızca klik, diğer durumlarda tanıya uygun bip üre
     assert.equal(sources.some(item => item.loop), ok)
   }
 })
+
+test('Tüm parçalar takılı olsa da AC yokken yalnızca boş tuş tıkı duyulur', () => {
+  const { sound, sources, interact } = setup()
+  interact()
+  sound.post({ ok: false, noPower: true }, assemblyIds)
+  assert.equal(sources.some(item => item.loop || item.type === 'sine'), false)
+  assert.ok(sources.some(item => item.type === 'triangle'))
+})

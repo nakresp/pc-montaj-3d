@@ -39,6 +39,25 @@ function port(ad, gorev, montajIpucu, detailOf = 'motherboard') {
   }
 }
 
+function frontPort(ad, gorev, yuva, montajIpucu) {
+  return { ad, gorev, yuva, montajIpucu, detailOf: 'chassis', arkaBaglantilar: [], bagimliliklar: [] }
+}
+
+export const frontPorts = {
+  front_usb_a: frontPort('Ön USB-A',
+    'Ön paneldeki iki USB-A portu, bellek ve fare gibi aygıtlara güç sağlar ve veri taşır.',
+    'Kasa üst paneli · 2 × USB-A',
+    'Ön USB kablosunu anakarttaki USB Header başlığına bağla. Kapalı deliği eksik pime hizala.'),
+  front_usb_c: frontPort('Ön USB Type-C',
+    'Çift yönlü takılabilen USB-C fişiyle veri ve güç aktarır. Hız ve şarj kapasitesi anakarta bağlıdır.',
+    'Kasa üst paneli · USB-C',
+    'Ön USB-C kablosunu anakarttaki uyumlu USB Header (Type-E) başlığına bağla.'),
+  front_audio: frontPort('Ön ses jakı (3,5 mm)',
+    'Kulaklığa analog ses iletir. Uyumlu kulaklık setinin mikrofon sinyalini de alabilir.',
+    'Kasa üst paneli · 3,5 mm ses jakı',
+    'Kasanın HD AUDIO kablosunu anakarttaki HD_AUDIO başlığına bağla. Eksik pimin yönünü kontrol et.'),
+}
+
 export const rearPorts = {
   usb_a: port('USB-A', 'Klavye, fare ve bellek gibi çevre birimlerine güç sağlar ve veri taşır.',
     'Dikdörtgen fişi yuvadaki plastik dilin yönüne göre tak.'),
@@ -75,6 +94,7 @@ function bridge(ad, gorev, yuva) {
 }
 
 export const parts = {
+  ...frontPorts,
   ...rearPorts,
   northbridge: bridge('Kuzey Köprüsü (Northbridge)',
     'Eski anakartlarda işlemci, RAM ve ekran kartı arasındaki hızlı veri trafiğini yönetirdi.',
@@ -113,8 +133,8 @@ export const parts = {
     ad: 'Güç kaynağı (PSU)',
     gorev: 'Prizden gelen alternatif akımı bilgisayar parçalarının kullandığı doğru akıma dönüştürür.',
     yuva: 'Kasanın altındaki ATX güç kaynağı bölmesi',
-    arkaBaglantilar: ['Üç uçlu AC güç girişi', 'Açma (I) ve kapatma (O) anahtarı'],
-    montajIpucu: 'Güç kablosu takılı değilken güç girişini kasanın arkasına çevir ve vida deliklerini hizala.',
+    arkaBaglantilar: ['IEC C14 güç girişi (C13 fiş)', 'Açma (I) ve kapatma (O) anahtarı'],
+    montajIpucu: 'Güç girişi arkaya bakacak şekilde monte et. Montaj bitince Arka Panel’de girişe dokunarak C13 fişi tak ve şalteri I konumuna getir.',
     bagimliliklar: [],
   },
   motherboard: {
@@ -189,5 +209,5 @@ export function partData(id, coolerType = 'air') {
 }
 
 export function isMounted(id, installed) {
-  return installed.includes(parts[id]?.detailOf ?? id)
+  return Object.hasOwn(frontPorts, id) || installed.includes(parts[id]?.detailOf ?? id)
 }

@@ -6,6 +6,7 @@ import { motherboard } from './board.js'
 import { cooling } from './cooling.js'
 import { hardDrive } from './hdd.js'
 import { fan } from './fan.js'
+import { internalCables } from './cables.js'
 
 function processor(parent) {
   const cpu = group(parent, 'cpu', ...mounts.cpu)
@@ -65,6 +66,10 @@ function graphicsCard(parent) {
     box(gpu, m.graphite, 3, 23, 1, i * 6.7, -15, 144).rotation.z = -0.36
   }
   for (const x of [-140, 140]) screw(gpu, x, -15, 142)
+  box(gpu, m.rubber, 21, 12, 6, 121, -15, 146, 1)
+  for (const x of [115, 119, 123, 127]) {
+    for (const y of [-17, -13]) box(gpu, m.gold, 2, 2, 1, x, y, 149)
+  }
   for (const x of [-70, 70]) {
     fan(gpu, 'gpu-fan', 119, x, -44, 73, m.silver).rotation.x = Math.PI / 2
   }
@@ -96,8 +101,9 @@ export function createComputer(scene) {
   powerSupply(pc)
   const door = glassDoor(pc)
   batch(pc)
+  const syncCables = internalCables(pc)
   const components = Object.fromEntries(
     [...Object.keys(mounts), 'power'].map(id => [id, pc.getObjectByName(id)]),
   )
-  return { pc, door, components }
+  return { pc, door, components, syncCables }
 }

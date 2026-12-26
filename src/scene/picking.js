@@ -1,5 +1,5 @@
 import { Raycaster, Vector2 } from 'three'
-import { parts } from '../data/parts.js'
+import { frontPorts, parts } from '../data/parts.js'
 import { m } from './geometry.js'
 
 export function enablePicking(canvas, camera, { pc, components }, exploration, onPick, pickId, onDetail) {
@@ -7,7 +7,10 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
   const pointer = new Vector2()
   const owners = new Map()
   const materials = new Map()
-  for (const [id, root] of Object.entries(components)) {
+  const roots = Object.entries(components)
+  roots.push(['power', pc.getObjectByName('power-plugs')])
+  for (const id of Object.keys(frontPorts)) roots.push([id, pc.getObjectByName(id)])
+  for (const [id, root] of roots) {
     root.traverse(mesh => {
       if (!mesh.isMesh) return
       let node = mesh
@@ -24,7 +27,7 @@ export function enablePicking(canvas, camera, { pc, components }, exploration, o
     })
   }
 
-  for (const name of ['power-button', 'reset-button']) {
+  for (const name of ['power-button', 'reset-button', 'psu-switch', 'psu-inlet']) {
     pc.getObjectByName(name).traverse(item => {
       if (item.isMesh) item.userData.panelButton = name
     })

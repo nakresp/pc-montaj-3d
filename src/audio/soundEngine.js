@@ -8,7 +8,7 @@ const patterns = {
 
 // Tanı metinlerinden bağımsız ses önceliği. GPU uyarısı sistemi durdurmaz.
 export function postCode(result, installed) {
-  if (!installed.includes('psu') || !installed.includes('power')) return 'noPower'
+  if (result.noPower || !installed.includes('psu') || !installed.includes('power')) return 'noPower'
   if (!installed.includes('ram1') && !installed.includes('ram2')) return 'ram'
   if (!result.ok) return 'fault'
   return installed.includes('gpu') ? 'success' : 'gpu'

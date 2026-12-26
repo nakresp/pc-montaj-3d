@@ -1,6 +1,8 @@
 import { assemblyIds as ids, partData, parts } from '../data/parts.js'
 
 const modes = ['explore', 'guided', 'free']
+const disconnected = () => ({ ac_power_cable: false, psuSwitchOn: false })
+const noPsu = { ok: false, message: 'Önce güç kaynağını (PSU) tak.' }
 
 const reasons = {
   cpu: 'İşlemci soketi anakart üzerindedir. Önce anakartı tak.',
@@ -44,6 +46,8 @@ export class AssemblyEngine {
   #installed = new Set()
   #post = null
   #phase
+  #exploreSupply = disconnected()
+  #assemblySupply = disconnected()
 
   constructor({ mode = 'explore', assembled = false } = {}) {
     this.setMode(mode)
@@ -51,12 +55,15 @@ export class AssemblyEngine {
   }
 
   get mode() { return this.#mode }
+  get #supply() { return this.#mode === 'explore' ? this.#exploreSupply : this.#assemblySupply }
+  get #hasPsu() { return this.#mode === 'explore' || this.#installed.has('psu') }
 
   get state() {
     return {
       mode: this.#mode,
       phase: this.#phase,
       installed: this.#mode === 'explore' ? [...ids] : [...this.#installed],
+      ...this.#supply,
       post: this.#post,
     }
   }
@@ -74,7 +81,28 @@ export class AssemblyEngine {
 
   reset({ assembled = false } = {}) {
     if (this.#mode !== 'explore') this.#installed = new Set(assembled ? ids : [])
+    Object.assign(this.#supply, disconnected())
     this.powerOff()
+  }
+
+  togglePsuSwitch() {
+    if (!this.#hasPsu) return noPsu
+    this.#supply.psuSwitchOn = !this.#supply.psuSwitchOn
+    if (!this.#supply.psuSwitchOn) this.powerOff()
+    return { ok: true, message: this.#supply.psuSwitchOn ? 'PSU şalteri açık (I).' : 'PSU şalteri kapalı (0).' }
+  }
+
+  connectPowerCable() {
+    if (!this.#hasPsu) return noPsu
+    this.#supply.ac_power_cable = true
+    return { ok: true, message: 'Kasa güç kablosu takıldı.' }
+  }
+
+  disconnectPowerCable() {
+    if (!this.#hasPsu) return noPsu
+    this.#supply.ac_power_cable = false
+    this.powerOff()
+    return { ok: true, message: 'Kasa güç kablosu çıkarıldı.' }
   }
 
   canInstall(id) {
@@ -114,10 +142,18 @@ export class AssemblyEngine {
     if (dependent) return { ok: false, message: 'Önce şu parçayı sök: ' + (dependent === 'cooler' ? 'İşlemci soğutucusu' : parts[dependent].ad) }
     this.powerOff()
     this.#installed.delete(id)
+    if (id === 'psu') this.#assemblySupply = disconnected()
     return { ok: true, message: id === 'thermal_paste' ? 'Termal macun temizlendi.' : 'Parça söküldü.' }
   }
 
   runPost() {
+    // Enerji yoksa POST hiç başlamaz. Arıza raporu veya bip üretilmez.
+    if (!this.#supply.ac_power_cable || !this.#supply.psuSwitchOn) {
+      const message = !this.#hasPsu ? 'Güç kablosu takılı değil. ' + noPsu.message
+        : !this.#supply.ac_power_cable ? 'Güç kablosu takılı değil'
+        : 'PSU arka güç şalteri kapalı (0 konumunda); önce I konumuna getir.'
+      return { ok: false, noPower: true, message }
+    }
     this.#post = diagnose(new Set(this.state.installed))
     this.#phase = this.#post.ok ? 'running' : 'fault'
     return this.#post

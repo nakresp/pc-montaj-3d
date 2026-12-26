@@ -190,6 +190,11 @@ test('CMOS pili ve BIOS entegresi anakartla taşınır ve ayrı ayrı vurgulanı
   assert.equal(click(...surface(chip).toArray()), 'motherboard')
 })
 
+function energize(api) {
+  assert.ok(api.connectPowerCable().ok)
+  assert.ok(api.togglePsuSwitch().ok)
+}
+
 test('POST yalnızca seçilen soğutmanın fanlarını çalıştırır', async () => {
   const { api, pc, frame, click } = lab()
   const air = pc.getObjectByName('air').getObjectByName('rotor')
@@ -197,6 +202,7 @@ test('POST yalnızca seçilen soğutmanın fanlarını çalıştırır', async (
   assert.equal(aio.length, 2)
   assert.throws(() => api.setCooler('unknown'), RangeError)
   api.selectPart('cooler')
+  energize(api)
   assert.equal(api.runPost().ok, true)
   frame()
   assert.ok(air.rotation.z < 0)
@@ -219,6 +225,7 @@ test('POST yalnızca seçilen soğutmanın fanlarını çalıştırır', async (
     assert.equal(installed.ok, true)
     if (id === 'cooler') assert.ok(installed.message.includes(coolers.aio.ad))
   }
+  energize(api)
   assert.equal(api.runPost().ok, true)
   frame()
   api.setCamera('rear')
@@ -304,6 +311,7 @@ test('Fiziksel güç ve Reset düğmeleri, onay iptali, yumuşak duruş ve yenid
   const power = pc.getObjectByName('power-led').material
   const disk = pc.getObjectByName('hdd-led').material
   const press = name => click(...pc.getObjectByName(name).localToWorld(new Vector3(0, 0, 2)).toArray())
+  energize(api)
   api.setCamera('front')
   frame(1)
   press('reset-button')
@@ -368,6 +376,7 @@ test('Depolamasız POST disk LED’ini yakmaz, her iki disk de etkinlik üretir'
       frame()
       assert.ok((await result).ok)
     }
+    energize(api)
     assert.ok(api.triggerPower().ok)
     const values = new Set()
     for (let i = 0; i < 300; i++) {
@@ -377,4 +386,137 @@ test('Depolamasız POST disk LED’ini yakmaz, her iki disk de etkinlik üretir'
     assert.ok(values.has(0))
     assert.equal(values.size, drive ? 2 : 1)
   }
+})
+
+test('Ön paneldeki dört port Keşifte seçilir, vurgulanır ve üstten odaklanır', () => {
+  const { api, pc, frame, click, camera } = lab()
+  for (const [id, z, header] of [
+    ['front_usb_a', -10, 'USB Header'], ['front_usb_a', -33, 'USB Header'],
+    ['front_usb_c', -54, 'USB Header'], ['front_audio', -74, 'HD_AUDIO'],
+  ]) {
+    api.setCamera('front')
+    assert.equal(click(174, 229, z), id)
+    assert.ok(api.state.selectedPart.montajIpucu.includes(header))
+    const port = pc.getObjectByName(id)
+    const highlighted = port.getObjectsByProperty('isMesh', true)
+      .some(item => item.material.emissive?.getHex() === 0x108d78)
+    assert.ok(highlighted)
+    assert.ok(api.focusPart(id))
+    frame()
+    const center = new Box3().setFromObject(port).getCenter(new Vector3())
+    assert.ok(camera.position.y > center.y)
+    const projected = center.project(camera)
+    assert.ok(Math.hypot(projected.x, projected.y) < 1e-6)
+    assert.equal(click(174, 229, z), id)
+  }
+  api.setMode('guided')
+  api.setCamera('front')
+  assert.equal(click(174, 229, -54), null)
+})
+
+test('İç kablolar iki uç oturunca görünür, açılım boyunca gizlenir ve yeniden kullanılır', async () => {
+  const { api, pc, frame } = lab(false)
+  const loom = pc.getObjectByName('internal-cables')
+  const lines = loom.children.filter(item => item.geometry?.type === 'TubeGeometry')
+  const geometries = lines.map(line => line.geometry)
+  const visible = () => lines.filter(line => line.visible).map(line => line.name)
+  const board = ['atx-24', 'eps-8']
+  const gpu = [...board, 'pcie-8']
+  const all = [...gpu, 'sata-data', 'sata-power']
+  assert.deepEqual(visible(), all)
+  for (const open of [true, false]) {
+    api.setExploded(open)
+    frame(0.6)
+    assert.equal(loom.visible, false)
+    frame(1.2)
+    assert.equal(loom.visible, !open)
+  }
+  api.setMode('free')
+  assert.deepEqual(visible(), [])
+  for (const [id, expected] of [['motherboard', []], ['psu', board], ['gpu', gpu], ['sata_hdd', all]]) {
+    const before = visible()
+    const done = api.install(id)
+    frame(0.4)
+    assert.deepEqual(visible(), before)
+    frame(0.5)
+    assert.ok((await done).ok)
+    assert.deepEqual(visible(), expected)
+  }
+  assert.ok(api.uninstall('sata_hdd').ok)
+  assert.deepEqual(visible(), gpu)
+  assert.ok(api.uninstall('gpu').ok)
+  assert.deepEqual(visible(), board)
+  assert.ok(api.uninstall('psu').ok)
+  assert.deepEqual(visible(), [])
+  api.setMode('explore')
+  assert.deepEqual(visible(), all)
+  lines.forEach((line, i) => assert.equal(line.geometry, geometries[i]))
+})
+
+test('Otomatik ATX ve EPS hatları rehberli güç hedefini ve fiş seçimini engellemez', () => {
+  const { api, frame, click, pc } = lab()
+  const plugs = pc.getObjectByName('power-plugs')
+  api.setMode('guided')
+  api.reset({ assembled: true })
+  for (const [x, y] of [[34, 117], [-174, 196]]) {
+    assert.ok(api.uninstall('power').ok)
+    assert.equal(plugs.visible, false)
+    assert.ok(api.selectPart('power').ok)
+    click(x, y, -63)
+    assert.equal(api.state.installing, 'power')
+    frame()
+    assert.ok(plugs.visible)
+    assert.equal(click(x, y, -53), 'power')
+    assert.equal(plugs.children[0].material.emissive.getHex(), 0x108d78)
+  }
+})
+
+test('Arka giriş ve şalter güç düğmesini denetler, kesinti Reset ve kapanış isteğini iptal eder', () => {
+  const { api, frame, pc, click } = lab()
+  const plug = pc.getObjectByName('ac_power_cable')
+  const rocker = pc.getObjectByName('psu-rocker')
+  const led = pc.getObjectByName('power-led').material
+  const fan = pc.getObjectByName('cpu-fan').getObjectByName('rotor')
+  const press = (view, name) => {
+    api.setCamera(view)
+    frame()
+    click(...pc.getObjectByName(name).localToWorld(new Vector3(0, 0, 2)).toArray())
+  }
+  press('front', 'power-button')
+  assert.equal(api.state.feedback.message, 'Güç kablosu takılı değil')
+  assert.equal(api.state.post, null)
+  assert.equal(plug.visible, false)
+  press('rear', 'psu-inlet')
+  assert.ok(api.isPowerCableConnected() && plug.visible)
+  assert.equal(api.isPsuSwitchOn(), false)
+  press('front', 'power-button')
+  assert.equal(api.state.feedback.message, 'PSU arka güç şalteri kapalı (0 konumunda); önce I konumuna getir.')
+  assert.equal(api.state.post, null)
+  assert.equal(led.emissiveIntensity, 0)
+  const off = rocker.rotation.y
+  press('rear', 'psu-switch')
+  assert.ok(api.isPsuSwitchOn())
+  assert.equal(rocker.rotation.y, -off)
+  press('front', 'power-button')
+  assert.equal(api.state.phase, 'running')
+  assert.ok(led.emissiveIntensity > 0)
+  api.triggerPower()
+  assert.ok(api.state.shutdownPrompt)
+  press('rear', 'ac_power_cable')
+  assert.equal(api.state.shutdownPrompt, null)
+  assert.equal(api.state.phase, 'exploring')
+  assert.equal(plug.visible, false)
+  assert.equal(led.emissiveIntensity, 0)
+  const stopped = fan.rotation.z
+  frame()
+  assert.equal(fan.rotation.z, stopped)
+  api.connectPowerCable()
+  assert.ok(api.triggerPower().ok)
+  api.triggerReset()
+  api.togglePsuSwitch()
+  frame(1)
+  assert.equal(api.state.phase, 'exploring')
+  assert.equal(api.state.post, null)
+  assert.equal(api.isPowerCableConnected(), true)
+  assert.equal(api.isPsuSwitchOn(), false)
 })

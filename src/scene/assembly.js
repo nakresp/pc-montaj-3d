@@ -40,7 +40,7 @@ function socketSurface(parent, [x, y, z, width, height]) {
   return surface
 }
 
-export function assemblyScene({ pc, components }, reduced) {
+export function assemblyScene({ pc, components, syncCables }, reduced) {
   const targets = group(pc, 'assembly-targets')
   const surfaces = Object.fromEntries(Object.entries(sockets).map(([id, slots]) =>
     [id, slots.map(slot => socketSurface(targets, slot))],
@@ -54,6 +54,23 @@ export function assemblyScene({ pc, components }, reduced) {
   const rotors = pc.getObjectsByProperty('name', 'rotor')
   const powerLed = pc.getObjectByName('power-led').material
   const hddLed = pc.getObjectByName('hdd-led').material
+  const plug = pc.getObjectByName('ac_power_cable')
+  const rocker = pc.getObjectByName('psu-rocker')
+  const marker = pc.getObjectByName('psu-switch-marker')
+  let rocking
+
+  function syncSupply(state, instant = false) {
+    plug.visible = state.ac_power_cable
+    marker.position.x = state.psuSwitchOn ? -6 : 6
+    const start = rocker.rotation.y
+    const end = state.psuSwitchOn ? -0.23 : 0.23
+    if (instant || reduced.matches || start === end) {
+      rocking = null
+      rocker.rotation.y = end
+    } else {
+      rocking = transition(0.14, t => { rocker.rotation.y = start + (end - start) * t })
+    }
+  }
   let spinning = []
   function refreshFans() {
     spinning = []
@@ -135,7 +152,10 @@ export function assemblyScene({ pc, components }, reduced) {
     })
   }
 
-  function sync(installed) {
+  function sync(state) {
+    const { installed } = state
+    syncCables(installed)
+    syncSupply(state, true)
     snap = null
     shading = null
     opacity = 1
@@ -178,11 +198,12 @@ export function assemblyScene({ pc, components }, reduced) {
       const intensity = reduced.matches ? 1 : 0.8 + 0.19 * Math.sin(time * 4)
       for (const surface of active) surface.material.opacity = intensity
     }
-    const moving = Boolean(snap || shading)
+    const moving = Boolean(snap || shading || rocking)
+    if (rocking && !rocking(delta)) rocking = null
     // Patlatma sırasında tüm kapakları aynı geçiş yönetir.
     if (!spreading && shading && !shading(delta)) shading = null
     if (snap && !snap(delta)) snap = null
     return moving
   }
-  return { target, sync, insert, power, setPowerLevel, setCooler, update, get inserting() { return Boolean(snap) } }
+  return { target, sync, syncSupply, insert, power, setPowerLevel, setCooler, update, get inserting() { return Boolean(snap) } }
 }

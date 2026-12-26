@@ -1,6 +1,6 @@
 import { MathUtils } from 'three'
 import { createSoundEngine } from './audio/soundEngine.js'
-import { coolers, isMounted, parts, rearPorts } from './data/parts.js'
+import { coolers, frontPorts, isMounted, parts, rearPorts } from './data/parts.js'
 import { views } from './data/views.js'
 import { AssemblyEngine } from './logic/assemblyEngine.js'
 import { Exploration } from './logic/exploration.js'
@@ -47,7 +47,7 @@ export function createController(computer, camera, canvas, reduced) {
   }
 
   function report(result) {
-    if (result?.ok === false && !result.status) sound.effect('warning')
+    if (result?.ok === false && !result.status && !result.noPower) sound.effect('warning')
     feedback = result
     notify()
     return result
@@ -76,7 +76,7 @@ export function createController(computer, camera, canvas, reduced) {
     const object = instance ?? pc.getObjectByName(id)
     if (!object) return false
     for (let item = object; item; item = item.parent) if (!item.visible) return false
-    return rig.focus(id, object, Object.hasOwn(rearPorts, id))
+    return rig.focus(id, object)
   }
 
   function setCooler(type) {
@@ -126,7 +126,7 @@ export function createController(computer, camera, canvas, reduced) {
     exploration.hover(null)
     exploration.setExploded(false)
     spread(0, false, rig, true)
-    assembly.sync(engine.state.installed)
+    assembly.sync(engine.state)
     changed = true
     setDoor(engine.mode !== 'explore')
     setCamera('general')
@@ -142,6 +142,9 @@ export function createController(computer, camera, canvas, reduced) {
     if (pending) return busy
     if (id != null && !Object.hasOwn(parts, id)) return report({ ok: false, message: 'Geçersiz parça.' })
     const { mode, installed } = engine.state
+    if (mode !== 'explore' && Object.hasOwn(frontPorts, id)) {
+      return report({ ok: false, message: 'Ön panel portlarını Keşif modunda inceleyebilirsin.' })
+    }
     const onShelf = mode !== 'explore' && id && !isMounted(id, installed)
     const check = onShelf ? engine.canInstall(id) : { ok: true }
     if (check.ok && id !== exploration.state.selectedId) sound.effect('click')
@@ -184,7 +187,7 @@ export function createController(computer, camera, canvas, reduced) {
       sound.effect('click')
       exploration.select(null)
       exploration.hover(null)
-      assembly.sync(engine.state.installed)
+      assembly.sync(engine.state)
       changed = true
       if (focusedId) setCamera('general')
     }
@@ -208,6 +211,24 @@ export function createController(computer, camera, canvas, reduced) {
     feedback = null
     notify()
     return { ok: true }
+  }
+
+  function changeSupply(action) {
+    if (pending) return busy
+    const result = engine[action]()
+    if (!result.ok) return report(result)
+    const snapshot = engine.state
+    if (!snapshot.ac_power_cable || !snapshot.psuSwitchOn) {
+      // Şebeke kesilirse bekleyen Reset veya kapanış sistemi tekrar çalıştıramaz.
+      powerTransition = null
+      shutdownPrompt = null
+      sound.stop()
+      assembly.power(false)
+    }
+    assembly.syncSupply(snapshot)
+    sound.effect(action === 'connectPowerCable' ? 'snap' : 'click')
+    changed = true
+    return report(result)
   }
 
   function runPost() {
@@ -259,6 +280,8 @@ export function createController(computer, camera, canvas, reduced) {
   function onPick(hit) {
     if (hit === 'power-button') return triggerPower()
     if (hit === 'reset-button') return triggerReset()
+    if (hit === 'psu-switch') return changeSupply('togglePsuSwitch')
+    if (hit === 'psu-inlet') return changeSupply(engine.state.ac_power_cable ? 'disconnectPowerCable' : 'connectPowerCable')
     if (pending) return
     if (hit === 'slot') return install()
     const id = exploration.state.selectedId
@@ -271,6 +294,7 @@ export function createController(computer, camera, canvas, reduced) {
   function pickId(id) {
     const owner = parts[id]?.detailOf
     if (!owner) return id
+    if (owner === 'chassis') return engine.mode === 'explore' ? id : null
     if (Object.hasOwn(rearPorts, id)) return engine.mode === 'explore' || view === 'rear' || Object.hasOwn(rearPorts, focusedId) ? id : owner
     return engine.mode === 'explore' ? id : owner
   }
@@ -278,7 +302,7 @@ export function createController(computer, camera, canvas, reduced) {
   const updatePicking = enablePicking(canvas, camera, computer, exploration, onPick, pickId, (id, instance) => {
     if (engine.mode === 'explore') focusPart(id, instance)
   })
-  assembly.sync(engine.state.installed)
+  assembly.sync(engine.state)
 
   function update(delta) {
     const doorMoving = Boolean(swing)
@@ -298,7 +322,10 @@ export function createController(computer, camera, canvas, reduced) {
       const { id, resolve } = pending
       pending = null
       const result = engine.install(id, exploration.state.coolerType)
-      if (result.ok) sound.effect(id === 'thermal_paste' ? 'paste' : 'snap')
+      if (result.ok) {
+        computer.syncCables(engine.state.installed)
+        sound.effect(id === 'thermal_paste' ? 'paste' : 'snap')
+      }
       assembly.target(null)
       resolve(result)
       report(result)
@@ -320,6 +347,11 @@ export function createController(computer, camera, canvas, reduced) {
     reset(options) { engine.reset(options); sync() },
     canInstall: id => engine.canInstall(id),
     selectPart, install, uninstall, runPost, powerOff, triggerPower, confirmShutdown, triggerReset,
+    togglePsuSwitch: () => changeSupply('togglePsuSwitch'),
+    connectPowerCable: () => changeSupply('connectPowerCable'),
+    disconnectPowerCable: () => changeSupply('disconnectPowerCable'),
+    isPowerCableConnected: () => engine.state.ac_power_cable,
+    isPsuSwitchOn: () => engine.state.psuSwitchOn,
     setCamera, setExploded, setCooler,
     zoomIn() { rig.zoom(1.3) },
     zoomOut() { rig.zoom(1 / 1.3) },

@@ -3,21 +3,31 @@ import assert from 'node:assert/strict'
 import { AssemblyEngine } from '../src/logic/assemblyEngine.js'
 import { assemblyIds, parts } from '../src/data/parts.js'
 
+function energize(engine) {
+  assert.ok(engine.connectPowerCable().ok)
+  assert.ok(engine.togglePsuSwitch().ok)
+}
+
 test('Keşif montajı değiştirmez, modlar ve sıfırlama POST durumunu temizler', () => {
   const engine = new AssemblyEngine()
   assert.equal(engine.state.installed.length, 11)
+  energize(engine)
   assert.equal(engine.runPost().status, 'POST Başarılı')
   assert.equal(engine.state.phase, 'running')
   engine.setMode('guided')
   assert.deepEqual(engine.state.installed, [])
-  assert.equal(engine.runPost().errors.length, 6)
-  assert.equal(engine.state.phase, 'fault')
+  assert.equal(engine.runPost().noPower, true)
+  assert.equal(engine.state.phase, 'assembling')
   engine.install('psu')
   assert.equal(engine.state.post, null)
+  energize(engine)
+  assert.equal(engine.runPost().errors.length, 5)
+  assert.equal(engine.state.phase, 'fault')
   engine.setMode('explore')
   engine.setMode('free')
   assert.deepEqual(engine.state.installed, ['psu'])
   engine.reset({ assembled: true })
+  energize(engine)
   assert.equal(engine.runPost().warnings.length, 0)
   engine.powerOff()
   assert.equal(engine.state.phase, 'assembling')
@@ -52,6 +62,12 @@ test('Ulaşılabilen tüm kurulumlarda POST, RAM seçenekleri ve isteğe bağlı
     const engine = new AssemblyEngine({ mode: 'free' })
     ids.forEach((id, index) => { if (mask & (1 << index)) engine.install(id) })
     const has = id => engine.state.installed.includes(id)
+    if (!has('psu')) {
+      assert.equal(engine.runPost().noPower, true)
+      assert.equal(engine.state.post, null)
+      continue
+    }
+    energize(engine)
     const post = engine.runPost()
     const required = ['psu', 'motherboard', 'cpu', 'cooler', 'power']
     assert.equal(post.ok, required.every(has) && (has('ram1') || has('ram2')))
@@ -78,6 +94,7 @@ for (const cooler of ['air', 'aio']) {
     assert.equal(blocked.message, 'Önce işlemci üzerine termal macun uygulamalısın; aksi hâlde ısı soğutucuya aktarılamaz.')
     engine.setMode('free')
     assert.ok(engine.install('cooler', cooler).ok)
+    energize(engine)
     const result = engine.runPost()
     assert.ok(result.ok)
     assert.equal(result.warnings.length, 1)
@@ -86,3 +103,35 @@ for (const cooler of ['air', 'aio']) {
     assert.deepEqual(engine.runPost().warnings, [])
   })
 }
+
+test('AC ve şalter Keşiften bağımsızdır, PSU sökülünce ve yeni kurulumda sıfırlanır', () => {
+  const engine = new AssemblyEngine({ mode: 'guided' })
+  assert.equal(engine.connectPowerCable().ok, false)
+  assert.equal(engine.togglePsuSwitch().ok, false)
+  assert.ok(engine.install('psu').ok)
+  energize(engine)
+  engine.setMode('explore')
+  assert.equal(engine.state.ac_power_cable, false)
+  assert.equal(engine.state.psuSwitchOn, false)
+  assert.equal(engine.runPost().message, 'Güç kablosu takılı değil')
+  engine.togglePsuSwitch()
+  assert.equal(engine.runPost().noPower, true)
+  engine.connectPowerCable()
+  assert.ok(engine.runPost().ok)
+  engine.disconnectPowerCable()
+  assert.equal(engine.state.post, null)
+  assert.equal(engine.state.phase, 'exploring')
+  assert.equal(engine.state.psuSwitchOn, true)
+  engine.setMode('free')
+  assert.equal(engine.state.ac_power_cable, true)
+  assert.equal(engine.state.psuSwitchOn, true)
+  assert.ok(engine.uninstall('psu').ok)
+  assert.ok(engine.install('psu').ok)
+  assert.equal(engine.state.ac_power_cable, false)
+  assert.equal(engine.state.psuSwitchOn, false)
+  energize(engine)
+  engine.reset({ assembled: true })
+  assert.equal(engine.state.ac_power_cable, false)
+  assert.equal(engine.state.psuSwitchOn, false)
+  assert.equal(engine.runPost().noPower, true)
+})

@@ -1,5 +1,6 @@
 import { Box3, MathUtils, Spherical, Vector3 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { frontPorts, rearPorts } from '../data/parts.js'
 import { views, explodedViews, portraitViews } from '../data/views.js'
 import { shortestAngle, transition } from '../logic/motion.js'
 
@@ -70,14 +71,16 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     })
   }
 
-  function framePart(object, rear) {
+  function framePart(id, object) {
     const box = new Box3()
     visibleBounds(object, box)
     if (box.isEmpty()) return null
     const span = Math.max(26, box.getSize(offset).length() * 1.32)
+    const top = Object.hasOwn(frontPorts, id)
     return {
       target: box.getCenter(new Vector3()).toArray(),
-      yaw: rear ? -90 : 0, pitch: 0, span: [span, span],
+      yaw: top ? 90 : Object.hasOwn(rearPorts, id) ? -90 : 0,
+      pitch: top ? 78 : 0, span: [span, span],
     }
   }
 
@@ -113,11 +116,11 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     onView(id)
   }
 
-  function focus(id, object, rear) {
-    const view = framePart(object, rear)
+  function focus(id, object) {
+    const view = framePart(id, object)
     if (!view) return false
     active = null
-    detail = { id, object, rear, view }
+    detail = { id, object, view }
     fly(view, false)
     onView(null, id)
     return true
@@ -188,7 +191,7 @@ export function cameraRig(camera, canvas, reduced, onView, pc) {
     if (sceneChanged || bounds.isEmpty()) {
       visibleBounds(pc, bounds)
       if (detail) {
-        const next = framePart(detail.object, detail.rear)
+        const next = framePart(detail.id, detail.object)
         if (next) {
           // Patlatma sürerken kamera geçişi de aynı nesnenin güncel merkezini izler.
           Object.assign(detail.view, next)

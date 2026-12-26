@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { box, disc, group, label, m, mesh, ring, mountingScrews } from './geometry.js'
 import { grille } from './grille.js'
+import { acPowerCable } from './cables.js'
 
 const plastic = color => new THREE.MeshStandardMaterial({ color, roughness: 0.66 })
 const blue = plastic(0x1975d4)
@@ -78,10 +79,10 @@ export function topIO(top) {
   label(reset, 'RESET', 4.5, 0, -12, 0.25)
   indicator(strip, 'power-led', 7, 0x83caff, 'PWR')
   indicator(strip, 'hdd-led', -7, 0xff5815, 'HDD')
-  usbA(strip, 10, 0)
-  usbA(strip, 33, 0)
-  usbC(strip, 54, 0)
-  audioJack(strip, 74, 0, m.silver)
+  const usb = group(strip, 'front_usb_a')
+  for (const x of [10, 33]) usbA(group(usb, 'port-instance', x, 0), 0, 0)
+  usbC(group(strip, 'front_usb_c', 54, 0), 0, 0)
+  audioJack(group(strip, 'front_audio', 74, 0), 0, 0, m.silver)
 }
 
 // Arka yüzde yerel yatay eksen dünya +Z, dış normal -X.
@@ -132,11 +133,19 @@ export function psuIO(psu) {
   box(plate, m.frame, 150, 86, 5, 0, 0, -2.5, 2)
   grille(plate, 90, 65, -19, 0, 0.4, 5.5, 'hex')
   mountingScrews(plate, [-68, 68].flatMap(x => [-36, 36].map(y => [x, y, 1])))
-  box(plate, m.dark, 25, 20, 4, 49, 19, 2, 1.8)
-  box(plate, m.graphite, 21, 16, 3, 49, 19, 4, 1).rotation.y = 0.11
-  label(plate, 'I', 7, 43, 19, 6.6)
-  label(plate, 'O', 7, 54, 19, 5.3)
-  box(plate, m.trim, 38, 30, 5, 49, -14, 2.5, 2)
-  socketShape(plate, m.rubber, [[-15, -11], [15, -11], [15, 5], [9, 11], [-9, 11], [-15, 5]], 49, -14, 5.1)
-  for (const x of [-8, 0, 8]) box(plate, m.silver, 2, 6, 2, 49 + x, x ? -17 : -9, 5.4, 0.4)
+  const control = group(plate, 'psu-switch', 49, 19, 0)
+  box(control, m.rubber, 30, 22, 4, 0, 0, 2, 1.8)
+  const marker = group(control, 'psu-switch-marker', 6, -10, 4)
+  box(marker, m.mint, 8, 1.6, 1, 0, 0, 0, 0.4)
+  const rocker = group(control, 'psu-rocker', 0, 0, 5)
+  box(rocker, m.graphite, 26, 18, 5, 0, 0, 0, 1.5)
+  box(rocker, m.white, 1.6, 8, 0.3, -6, 0, 2.6)
+  ring(rocker, m.white, 4.2, 1.5, 6, 0, 2.6)
+
+  // Taban C14, takılan kablonun dişi ucu IEC C13'tür.
+  const inlet = group(plate, 'psu-inlet', 49, -14, 0)
+  box(inlet, m.trim, 38, 30, 5, 0, 0, 2.5, 2)
+  socketShape(inlet, m.rubber, [[-15, -11], [15, -11], [15, 5], [9, 11], [-9, 11], [-15, 5]], 0, 0, 5.1)
+  for (const x of [-8, 0, 8]) box(inlet, m.silver, 2, 6, 2, x, x ? -3 : 5, 5.4, 0.4)
+  acPowerCable(inlet)
 }

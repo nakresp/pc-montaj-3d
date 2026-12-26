@@ -425,7 +425,8 @@ export function createLabUI(controller) {
       return
     }
     const isInstalled = mode === 'explore' || isMounted(selectedId, installed)
-    const isPort = Object.hasOwn(rearPorts, selectedId)
+    const isFrontPort = selectedPart.detailOf === 'chassis'
+    const isPort = isFrontPort || Object.hasOwn(rearPorts, selectedId)
     const isDetail = Boolean(selectedPart.detailOf)
     const isCooler = selectedId === 'cooler'
     const busy = Boolean(installing)
@@ -470,7 +471,7 @@ export function createLabUI(controller) {
     // Bağımlılık veya bağlı olduğu ana bileşen bilgisi
     partDepsBlock.hidden = false
     if (isDetail) {
-      const ownerName = parts[selectedPart.detailOf]?.ad ?? 'Anakart'
+      const ownerName = isFrontPort ? 'Kasa' : parts[selectedPart.detailOf].ad
       partDepsLabel.textContent = 'Bulunduğu Bileşen'
       partDeps.textContent = ownerName + ' üzerinde yer alır; ayrı bir montaj adımı değildir.'
     } else {
@@ -521,13 +522,23 @@ export function createLabUI(controller) {
     }
     const { feedback, mode } = state
     warningCard.hidden = false
-    warningTitle.textContent = feedback.missing?.length
-      ? 'Montaj sırası uygun değil'
-      : 'İşlem tamamlanamadı'
+    warningTitle.textContent = feedback.noPower ? 'Sisteme güç gelmiyor'
+      : feedback.missing?.length ? 'Montaj sırası uygun değil' : 'İşlem tamamlanamadı'
     warningBody.textContent = feedback.message ?? ''
 
     warningActions.replaceChildren()
-    if (mode === 'guided' && feedback.missing?.length) {
+    if (feedback.noPower && state.installed.includes('psu')) {
+      const rear = document.createElement('button')
+      rear.type = 'button'
+      rear.className = 'secondary-btn'
+      rear.textContent = 'Arka Paneli Göster'
+      rear.addEventListener('click', () => {
+        controller.selectPart(null)
+        controller.setCamera('rear')
+      })
+      warningActions.append(rear)
+      warningActions.hidden = false
+    } else if (mode === 'guided' && feedback.missing?.length) {
       for (const depId of feedback.missing) {
         const btn = document.createElement('button')
         btn.type = 'button'
@@ -618,6 +629,10 @@ export function createLabUI(controller) {
       nextText = partData(installing, state.coolerType).ad + ' yuvaya yerleştiriliyor…'
     } else if (hoveredPart) {
       nextText = hoveredPart.ad + ' · İncelemek için dokun'
+    } else if (state.camera === 'rear' && installed.includes('psu')) {
+      const cable = state.ac_power_cable ? 'Kablo takılı' : 'Kabloyu takmak için güç girişine dokun'
+      const rocker = state.psuSwitchOn ? 'Şalter açık (I)' : 'Şalter kapalı (0)'
+      nextText = cable + ' · ' + rocker
     } else if (coolerGuidance && mode !== 'explore' && installed.includes('cooler')) {
       nextText = coolerGuidance
     } else if (feedback?.ok && feedback.message && !post) {
@@ -629,7 +644,9 @@ export function createLabUI(controller) {
         ? 'Patlatılmış görünüm aktif · Bir bileşene dokunarak görevini ve bağlantılarını incele.'
         : 'Kasa üzerindeki veya Bileşen Rafı’ndaki bir parçaya dokunarak teknik detaylarını aç.'
     } else if (installed.length === totalParts) {
-      nextText = 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
+      nextText = state.ac_power_cable && state.psuSwitchOn
+        ? 'Tüm bileşenler takıldı · Güç / POST Testi ile sistemi çalıştırabilirsin.'
+        : 'Arka Panel’de güç kablosunu tak ve PSU şalterini I konumuna getir.'
     } else if (mode === 'guided') {
       nextText =
         'Bileşen Rafı’ndan bir parça seç; kasa içinde parlayan hedef yuvaya dokunarak monte et.'
@@ -686,7 +703,7 @@ export function createLabUI(controller) {
     // 60 FPS koruması: Yalnızca işaretçi hover durumu değiştiyse sadece üst bilgi satırını güncelle
     const coreKey = [
       mode, phase, installed.join(','), installing ?? '', selectedId ?? '',
-      camera ?? '', state.focusedId ?? '', state.muted, doorOpen, exploded,
+      camera ?? '', state.focusedId ?? '', state.muted, state.ac_power_cable, state.psuSwitchOn, doorOpen, exploded,
       state.coolerType, hasStorage, coolerGuidance, postDismissed, warningDismissed, resetNotice,
     ].join('|')
     if (coreKey === lastCoreKey && !postChanged && !feedbackChanged) {

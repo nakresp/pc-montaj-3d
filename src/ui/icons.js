@@ -44,6 +44,9 @@ export const partIcons = {
     <circle cx="6" cy="10" r="1" /><circle cx="9.5" cy="10" r="1" /><circle cx="13" cy="10" r="1" /><circle cx="16.5" cy="10" r="1" />
     <circle cx="6" cy="14" r="1" /><circle cx="9.5" cy="14" r="1" /><circle cx="13" cy="14" r="1" /><circle cx="16.5" cy="14" r="1" /><circle cx="19" cy="14" r="0.8" />
   </svg>`,
+  front_usb_a: usbIcon,
+  front_usb_c: usbCIcon,
+  front_audio: audioIcon,
   usb_a: usbIcon,
   usb_c: usbCIcon,
   rj45: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -131,6 +134,9 @@ export const partSpecs = {
   f_panel: 'F_PANEL · 9 Pin',
   cmos_battery: 'CR2032 · 3 V Pil',
   bios_chip: 'BIOS / UEFI · SOIC-8',
+  front_usb_a: 'Ön Panel · USB-A',
+  front_usb_c: 'Ön Panel · USB-C',
+  front_audio: 'Ön Panel · Ses',
   usb_a: 'Arka Panel · USB-A',
   usb_c: 'Arka Panel · USB-C',
   rj45: 'Arka Panel · Ağ',

@@ -27,6 +27,7 @@ export function explodedView(pc, reduced) {
   const front = pc.getObjectByName('front')
   const frontX = front.position.x
   const floor = pc.getObjectByName('floor')
+  const cables = pc.getObjectByName('internal-cables')
   const glass = coverFade(pc.getObjectByName('glass'))
   const covers = coverFade(pc.getObjectByName('covers'))
   const offset = new Vector3(...portraitOffset)
@@ -41,6 +42,7 @@ export function explodedView(pc, reduced) {
     portrait = rig.portrait
     const step = instant || reduced.matches ? 1 : delta / 1.65
     progress = MathUtils.clamp(progress + (exploded ? step : -step), 0, 1)
+    cables.visible = progress === 0
     // Geri toplarken parçalar hizalanmadan kamerayı yaklaştırma.
     rig.setExploded(exploded || progress > 0.50)
     const clear = MathUtils.smoothstep(progress, 0, 0.24)
