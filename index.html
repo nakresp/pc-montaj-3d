@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
     <title>3D Kasa Montaj · NMMTAL Bilişim Teknolojileri</title>
-    <script type="module" crossorigin src="./assets/index-BPWFC3Gl.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C9PlO1xH.css">
+    <script type="module" crossorigin src="./assets/index-CYFfPMfk.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CSHZa73x.css">
   </head>
   <body class="workbench">
     <header class="topbar" aria-label="Laboratuvar üst kontrol çubuğu">
@@ -28,15 +28,42 @@
 
       <nav id="mode-switch" class="mode-switch mobile-sheet" aria-label="Çalışma modları">
         <button type="button" class="mode-btn" data-mode="explore" aria-pressed="true">
-          Keşif &amp; Patlatılmış Görünüm
+          Keşif<span class="mode-verbose"> &amp; Patlatılmış Görünüm</span>
         </button>
         <button type="button" class="mode-btn" data-mode="guided" aria-pressed="false">
-          Rehberli Montaj
+          Rehberli<span class="mode-verbose"> Montaj</span>
         </button>
         <button type="button" class="mode-btn" data-mode="free" aria-pressed="false">
-          Serbest Montaj
+          Serbest<span class="mode-verbose"> Montaj</span>
+        </button>
+        <button type="button" class="mode-btn mode-btn-fault" data-mode="troubleshoot" aria-pressed="false">
+          Arıza Teşhis
         </button>
       </nav>
+
+      <div id="fault-strip" class="fault-strip" aria-label="Arıza teşhis vaka ilerlemesi" hidden>
+        <div id="fault-dots" class="fault-dots" role="group" aria-label="Altı arıza vakası"></div>
+        <button
+          type="button"
+          id="fault-mobile-summary"
+          class="fault-mobile-summary"
+          aria-controls="bento-panel"
+          aria-expanded="false"
+        >
+          <span id="fault-mobile-order" class="fault-mobile-order">V1/6</span>
+          <span id="fault-mobile-dots" class="fault-mobile-dots" aria-hidden="true"></span>
+          <span id="fault-mobile-title" class="fault-mobile-title">Görüntü Yok / Bip Sesi</span>
+        </button>
+        <div class="fault-top-meta">
+          <span id="fault-top-title" class="fault-top-title">Vaka 1 · Görüntü Yok / Bip Sesi</span>
+          <span id="fault-top-stars" class="fault-top-stars" aria-label="Kazanılan toplam yıldız">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3.2l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.8-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3.2z" />
+            </svg>
+            <strong id="fault-stars-count">0/18</strong>
+          </span>
+        </div>
+      </div>
 
       <div class="telemetry" aria-label="Montaj ilerleme göstergeleri ve üst araçlar">
         <div class="metric">
@@ -74,6 +101,21 @@
 
         <button
           type="button"
+          id="board-mode-toggle"
+          class="top-action-btn board-mode-btn"
+          aria-label="Tahta Modunu aç"
+          aria-pressed="false"
+          title="Sınıf ve akıllı tahta için büyük yazı ve yüksek kontrast"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="4" width="19" height="13" rx="2" />
+            <path d="M8 20h8M12 17v3M6.5 8.5h5M6.5 12h11" />
+          </svg>
+          <span>Tahta Modu</span>
+        </button>
+
+        <button
+          type="button"
           id="reset-btn"
           class="top-action-btn reset-btn"
           aria-label="Montajı sıfırla ve yeniden başlat"
@@ -98,6 +140,32 @@
           <span class="sk-line sk-short"></span>
         </div>
         <p class="status-text">3D donanım sahnesi hazırlanıyor…</p>
+      </div>
+
+      <button
+        type="button"
+        id="panel-toggle-btn"
+        class="panel-toggle-btn liquid-glass"
+        aria-controls="bento-panel"
+        aria-expanded="true"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <line x1="15" y1="4" x2="15" y2="20" />
+        </svg>
+        <span id="panel-toggle-label">Paneli Gizle</span>
+      </button>
+
+      <div id="fault-power-dock" class="fault-power-dock" hidden>
+        <button type="button" id="fault-test-btn" class="fault-test-btn liquid-glass" data-tone="amber">
+          <span class="fault-test-icon" aria-hidden="true">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path d="M12 3v9" />
+              <path d="M17.66 6.34a8 8 0 1 1-11.32 0" />
+            </svg>
+          </span>
+          <span id="fault-test-label">Sistemi Test Et</span>
+        </button>
       </div>
     </main>
 
@@ -326,6 +394,71 @@
     </section>
 
     <aside id="bento-panel" class="bento-panel mobile-sheet" aria-label="Bento parça rafı, dış bağlantılar ve güç kontrolleri">
+      <section id="fault-panel" class="fault-panel" aria-live="polite" hidden>
+        <div id="fault-sheet-cases" class="fault-sheet-cases" role="group" aria-label="Vaka seçimi"></div>
+
+        <div class="fault-card-head">
+          <span id="fault-status-pill" class="fault-pill" data-tone="amber">Vaka 1/6 · İncelemede</span>
+          <div id="fault-card-stars" class="fault-stars-row" aria-label="Bu vakadaki yıldız durumu"></div>
+        </div>
+
+        <h2 id="fault-card-title" class="fault-card-title">Görüntü Yok / Bip Sesi</h2>
+        <p id="fault-complaint" class="fault-complaint"></p>
+
+        <div id="fault-hint-box" class="fault-hint-box" hidden>
+          <ol id="fault-hint-list" class="fault-hint-list"></ol>
+        </div>
+
+        <div id="fault-solved-box" class="fault-solved-box" hidden>
+          <p id="fault-explanation" class="fault-explanation"></p>
+          <div class="fault-stats-grid">
+            <div class="fault-stat">
+              <span>Süre</span>
+              <strong id="fault-stat-time">00:00</strong>
+            </div>
+            <div class="fault-stat">
+              <span>İpucu</span>
+              <strong id="fault-stat-hints">0 / 2</strong>
+            </div>
+            <div class="fault-stat">
+              <span>Yıldız</span>
+              <strong id="fault-stat-stars">3 / 3</strong>
+            </div>
+          </div>
+
+          <div id="fault-all-done" class="fault-all-done" hidden>
+            <div class="fault-all-head">6 Vaka Laboratuvar Özeti</div>
+            <div class="fault-all-metrics">
+              <span>Toplam Yıldız: <strong id="fault-total-stars">18 / 18</strong></span>
+              <span>Toplam Süre: <strong id="fault-total-time">00:00</strong></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="fault-active-actions" class="fault-card-actions">
+          <button type="button" id="fault-hint-btn" class="fault-secondary-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.8 10.6c.7.6 1.2 1.4 1.3 2.4h5c.1-1 .6-1.8 1.3-2.4A6 6 0 0 0 12 3z" />
+            </svg>
+            <span id="fault-hint-label">İpucu Al (1/2)</span>
+          </button>
+          <button type="button" id="fault-focus-btn" class="fault-secondary-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="7.5" />
+              <circle cx="12" cy="12" r="2.2" />
+              <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2" />
+            </svg>
+            <span id="fault-focus-label">Anakart Bölgesi</span>
+          </button>
+        </div>
+
+        <div id="fault-solved-actions" class="fault-card-actions" hidden>
+          <button type="button" id="fault-next-btn" class="fault-next-btn">
+            <span id="fault-next-label">Sonraki Vaka</span>
+          </button>
+        </div>
+      </section>
+
       <div class="bento-head">
         <div class="shelf-tabs" role="tablist" aria-label="Bileşen ve dış bağlantı sekmeleri">
           <button
@@ -497,7 +630,18 @@
       <button type="button" aria-controls="camera-dock" aria-expanded="false">Görünüm</button>
       <button type="button" aria-controls="mode-switch" aria-expanded="false">Modlar</button>
     </nav>
-    <div id="mobile-toast" class="liquid-glass" role="status" hidden></div>
+    <div id="mobile-toast" class="lab-toast liquid-glass" role="status" aria-live="polite" hidden></div>
+
+    <div
+      id="fault-bubble"
+      class="fault-bubble liquid-glass"
+      role="dialog"
+      aria-label="Parça müdahale seçenekleri"
+      hidden
+    >
+      <span id="fault-bubble-part" class="fault-bubble-part"></span>
+      <div id="fault-bubble-actions" class="fault-bubble-actions"></div>
+    </div>
 
     <dialog
       id="shutdown-dialog"
