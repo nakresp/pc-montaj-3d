@@ -5,7 +5,7 @@
 ![Vite](https://img.shields.io/badge/Vite-Build-646CFF)
 ![Offline](https://img.shields.io/badge/Offline-Uyumlu-brightgreen)
 
-**PC Montaj 3D**, Mesleki ve Teknik Anadolu Liseleri **10. sınıf Bilişim Teknolojileri Temelleri (BTT)** dersi için geliştirilmiş, tarayıcı tabanlı ve akıllı tahta uyumlu 3D bilgisayar montaj simülatörüdür.
+**PC Montaj 3D**, **NMMTAL Bilişim Teknolojileri Alanı** tarafından Mesleki ve Teknik Anadolu Liseleri **10. sınıf Bilişim Teknolojileri Temelleri (BTT)** dersi için geliştirilmiş, tarayıcı tabanlı ve akıllı tahta uyumlu 3D bilgisayar montaj simülatörüdür.
 
 Harici ses veya ağır 3D model dosyalarına bağımlı olmadan tamamen prosedürel olarak çalışır; 60 FPS akıcılıkta hem web üzerinden hem de internet bağlantısı olmayan sınıflarda kullanılabilir.
 
@@ -85,6 +85,13 @@ npm run preview
 
 ---
 
+## 👨‍🏫 Geliştiren
+
+**NMMTAL Bilişim Teknolojileri Alanı**
+
+---
+
 ## 📄 Lisans
 
 Bu proje eğitim amaçlı geliştirilmiştir.
+
