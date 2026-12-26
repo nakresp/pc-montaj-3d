@@ -1,7 +1,6 @@
 import { MathUtils } from 'three'
 import { createSoundEngine } from './audio/soundEngine.js'
 import { coolers, frontPorts, isMounted, parts, peripherals, rearPorts } from './data/parts.js'
-import { PeripheralConnections } from './logic/peripherals.js'
 import { createDesk } from './scene/desk.js'
 import { views } from './data/views.js'
 import { AssemblyEngine } from './logic/assemblyEngine.js'
@@ -24,9 +23,7 @@ export function createController(computer, camera, canvas, reduced) {
   const spread = explodedView(pc, reduced)
   const assembly = assemblyScene(computer, reduced)
   const desk = createDesk(pc)
-  const sessions = { explore: new PeripheralConnections(), assembly: new PeripheralConnections() }
-  const sessionKey = () => engine.mode === 'explore' ? 'explore' : 'assembly'
-  const connections = () => sessions[sessionKey()]
+  const connections = () => engine.connections
   const isDevice = id => Object.hasOwn(peripherals, id)
   let deskMode = false
   let renderedLinks
@@ -208,6 +205,8 @@ export function createController(computer, camera, canvas, reduced) {
   async function install(id = exploration.state.selectedId) {
     if (powerTransition || shutdownPrompt) return switching
     if (pending) return busy
+    // CR2032 anakartın parçasıdır, bağımsız bir raf animasyonu yoktur.
+    if (id === 'cmos_battery' && engine.mode === 'troubleshoot') return changeHardware(() => engine.install(id))
     const check = engine.canInstall(id)
     if (!check.ok) return report(check)
     return new Promise(resolve => {
@@ -223,12 +222,11 @@ export function createController(computer, camera, canvas, reduced) {
     })
   }
 
-  function uninstall(id = exploration.state.selectedId) {
+  function changeHardware(action) {
     if (powerTransition || shutdownPrompt) return switching
     if (pending) return busy
-    const result = engine.uninstall(id)
+    const result = action()
     if (result.ok) {
-      connections().prune(engine.state.installed)
       sound.stop()
       sound.effect('click')
       exploration.select(null)
@@ -238,6 +236,22 @@ export function createController(computer, camera, canvas, reduced) {
       if (focusedId) setCamera('general')
     }
     return report(result)
+  }
+
+  function uninstall(id = exploration.state.selectedId) {
+    return changeHardware(() => engine.uninstall(id))
+  }
+
+  function startFaultScenario(id) {
+    const result = engine.startFaultScenario(id)
+    sync()
+    return result
+  }
+
+  function revealFaultHint() {
+    const hint = engine.revealFaultHint()
+    if (hint) notify()
+    return hint
   }
 
   function powerOff() {
@@ -287,8 +301,9 @@ export function createController(computer, camera, canvas, reduced) {
       changed = true
     }
     const result = engine.runPost()
-    sound.post(result, engine.state.installed)
-    assembly.power(result.ok, result.hasStorage)
+    if (result.faultResolved === false) sound.stop()
+    else sound.post(result, engine.state.installed)
+    assembly.power(result.fansSpin ?? result.ok, result.hasStorage)
     if (result.ok && !exploration.state.exploded) {
       if (deskMode && !desk.visible) setCamera('desk')
       else if (!deskMode && view !== 'front') setCamera('general')
@@ -298,7 +313,7 @@ export function createController(computer, camera, canvas, reduced) {
 
   function triggerPower() {
     if (powerTransition) return switching
-    if (engine.state.phase !== 'running') return runPost()
+    if (engine.mode === 'troubleshoot' || engine.state.phase !== 'running') return runPost()
     sound.effect('click')
     shutdownPrompt = shutdownQuestion
     notify()
@@ -331,6 +346,11 @@ export function createController(computer, camera, canvas, reduced) {
     if (powerTransition || shutdownPrompt) return switching
     const result = action(connections(), engine.state.installed)
     if (result.ok) {
+      if (engine.mode === 'troubleshoot' && engine.state.post) {
+        engine.powerOff()
+        sound.stop()
+        assembly.power(false)
+      }
       sound.effect('click')
       exploration.select(null)
       assembly.target(null)
@@ -362,6 +382,7 @@ export function createController(computer, camera, canvas, reduced) {
   }
 
   function pickId(id) {
+    if (engine.mode === 'troubleshoot' && id === 'cmos_battery') return id
     const owner = parts[id]?.detailOf
     if (!owner) return id
     if (owner === 'desk' || (isDevice(exploration.state.selectedId) && (owner === 'chassis' || Object.hasOwn(rearPorts, id)))) return id
@@ -377,6 +398,12 @@ export function createController(computer, camera, canvas, reduced) {
   desk.screen.sync(engine.state, connections().links)
 
   function update(delta) {
+    if (engine.advanceFault(delta * 1000)) {
+      sound.stop()
+      assembly.power(false)
+      feedback = null
+      notify()
+    }
     if (desk.screen.update(delta)) notify()
     const doorMoving = Boolean(swing)
     if (powerTransition && !powerTransition.advance(delta)) {
@@ -396,7 +423,7 @@ export function createController(computer, camera, canvas, reduced) {
       pending = null
       const result = engine.install(id, exploration.state.coolerType)
       if (result.ok) {
-        computer.syncCables(engine.state.installed)
+        assembly.syncHardware(engine.state)
         sound.effect(id === 'thermal_paste' ? 'paste' : 'snap')
       }
       assembly.target(null)
@@ -417,11 +444,10 @@ export function createController(computer, camera, canvas, reduced) {
       return () => listeners.delete(listener)
     },
     setMode(mode) { engine.setMode(mode); sync() },
-    reset(options) {
-      engine.reset(options)
-      sessions[sessionKey()] = new PeripheralConnections()
-      sync()
-    },
+    reset(options) { engine.reset(options); sync() },
+    startFaultScenario, revealFaultHint,
+    getFaultPartActions: id => engine.getFaultPartActions(id),
+    performFaultAction: (id, action) => changeHardware(() => engine.performFaultAction(id, action, exploration.state.coolerType)),
     canInstall: id => engine.canInstall(id),
     selectPart, install, uninstall, runPost, powerOff, triggerPower, confirmShutdown, triggerReset,
     togglePsuSwitch: () => changeSupply('togglePsuSwitch'),
@@ -431,7 +457,7 @@ export function createController(computer, camera, canvas, reduced) {
     isPsuSwitchOn: () => engine.state.psuSwitchOn,
     connectPeripheral,
     disconnectPeripheral: id => changePeripheral(session => session.disconnect(id)),
-    connectAllPeripherals: () => changePeripheral((session, installed) => session.connectAll(installed)),
+    connectAllPeripherals: () => changePeripheral(() => engine.connectAllPeripherals()),
     getPeripheralState: () => ({ connections: connections().links, monitorStatus: desk.screen.status }),
     getAvailablePorts: id => connections().available(id, engine.state.installed),
     focusDeskView: () => setCamera('desk'),

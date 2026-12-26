@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Box3, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { assemblyIds, coolers, parts, rearPorts } from '../src/data/parts.js'
 import { mounts } from '../src/data/layout.js'
+import { faultScenarios } from '../src/data/faultScenarios.js'
 
 // WebGL olmadan gerçek geometrileri, kamera ışınlarını ve animasyonları sınar.
 // Yalnızca CanvasTexture üzerindeki 2B baskılar için boş bir çizim bağlamı yeterli.
@@ -677,4 +678,148 @@ test('Montajda kart değişimi sinyali günceller, Keşif ve sıfırlama kendi k
   assert.ok(Object.values(api.state.peripherals).every(port => port === null))
   api.setMode('explore')
   assert.ok(Object.values(api.state.peripherals).every(Boolean))
+})
+
+test('V4 kontrolcüsü altı kasayı kurar, belirtileri ve oturum özetini POST ile günceller', () => {
+  const { api, pc, components, frame } = lab()
+  const fan = pc.getObjectByName('cpu-fan').getObjectByName('rotor')
+  const battery = pc.getObjectByName('cmos-cell')
+  const sata = ['sata-data', 'sata-power'].map(name => pc.getObjectByName(name))
+  for (const { id, order, symptom, solution, hints } of faultScenarios) {
+    assert.ok(api.startFaultScenario(id).ok)
+    assert.equal(api.state.mode, 'troubleshoot')
+    assert.equal(api.state.fault.solvedCount, order - 1)
+    assert.equal(api.state.fault.hintsUsed, 0)
+    assert.equal(api.state.post, null)
+    assert.ok(pc.getObjectByName('ac_power_cable').visible)
+    assert.equal(api.isPsuSwitchOn(), id !== 'psu-no-power')
+    assert.equal(components.ram1.position.z !== mounts.ram1[2], id === 'ram-unseated')
+    assert.equal(battery.visible, id !== 'cmos-battery')
+    assert.equal(components.thermal_paste.visible, id !== 'thermal-overheat')
+    assert.ok(components.cooler.visible && components.sata_hdd.visible)
+    assert.equal(components.ssd.visible, id !== 'sata-unplugged')
+    for (const cable of sata) assert.equal(cable.visible, id !== 'sata-unplugged')
+    const post = api.triggerPower()
+    assert.equal(api.state.post, post)
+    assert.equal(post.faultResolved, false)
+    for (const [key, value] of Object.entries(symptom)) assert.equal(post[key], value)
+    const angle = fan.rotation.z
+    frame(0.1)
+    assert.equal(fan.rotation.z !== angle, symptom.fansSpin)
+    if (symptom.autoShutdownMs) {
+      frame(4.89)
+      assert.equal(api.state.post, post)
+      frame(0.01)
+      assert.equal(api.state.post, null)
+      const stopped = fan.rotation.z
+      frame()
+      assert.equal(fan.rotation.z, stopped)
+      assert.equal(pc.getObjectByName('power-led').material.emissiveIntensity, 0)
+    }
+    assert.equal(api.revealFaultHint(), hints[0])
+    assert.equal(api.performFaultAction('cpu', 'invalid').ok, false)
+    for (const { partId, actionId } of solution.actions) {
+      assert.equal(api.triggerPower().faultResolved, false)
+      assert.ok(api.getFaultPartActions(partId).some(item => item.id === actionId))
+      assert.ok(api.performFaultAction(partId, actionId).ok)
+    }
+    assert.ok(battery.visible && components.thermal_paste.visible && sata.every(line => line.visible))
+    assert.equal(components.ram1.position.z, mounts.ram1[2])
+    assert.equal(api.state.fault.completed, false)
+    const done = api.triggerPower()
+    assert.ok(done.faultResolved)
+    assert.equal(done.monitorScreen, 'post-ok')
+    assert.equal(done.beepPattern, 'single-short')
+    assert.equal(api.state.fault.solvedCount, order)
+    assert.equal(api.state.fault.stars, 2)
+  }
+  assert.equal(api.state.fault.summary.length, 6)
+  assert.ok(api.state.fault.summary.every(item => item.completed && item.stars === 2 && item.elapsedMs > 0))
+})
+
+test('V4 doğrudan montaj, şalter ve port değişikliklerini sonraki güç testinde tanır', async () => {
+  const { api, frame } = lab(false)
+  async function insert(id) {
+    const done = api.install(id)
+    assert.equal(api.triggerPower().ok, false)
+    frame(1)
+    assert.ok((await done).ok)
+  }
+  api.setMode('troubleshoot')
+  assert.equal(api.state.fault.scenarioId, 'ram-unseated')
+  assert.equal(api.triggerPower().faultResolved, false)
+  assert.ok(api.uninstall('ram1').ok)
+  assert.equal(api.triggerPower().faultResolved, false)
+  await insert('ram1')
+  assert.ok(api.triggerPower().faultResolved)
+
+  api.startFaultScenario('psu-no-power')
+  assert.ok(api.triggerPower().noPower)
+  api.togglePsuSwitch()
+  assert.ok(api.triggerPower().faultResolved)
+  api.startFaultScenario('display-wrong-port')
+  assert.equal(api.triggerPower().monitorScreen, 'no-signal')
+  assert.equal(api.connectPeripheral('monitor', 'motherboard_dp').ok, false)
+  assert.ok(api.connectPeripheral('monitor', 'gpu_dp_3').ok)
+  assert.ok(api.triggerPower().faultResolved)
+  api.reset()
+  assert.equal(api.state.fault.completed, false)
+  assert.ok(api.connectAllPeripherals().ok)
+  assert.ok(api.triggerPower().faultResolved)
+  assert.equal(api.state.fault.solvedCount, 3)
+
+  api.startFaultScenario('cmos-battery')
+  assert.equal(api.triggerPower().monitorScreen, 'cmos-error')
+  assert.ok(api.canInstall('cmos_battery').ok)
+  assert.ok((await api.install('cmos_battery')).ok)
+  assert.equal(api.canInstall('cmos_battery').ok, false)
+  assert.ok(api.triggerPower().faultResolved)
+
+  api.startFaultScenario('thermal-overheat')
+  assert.equal(api.triggerPower().autoShutdownMs, 5000)
+  assert.equal((await api.install('thermal_paste')).ok, false)
+  assert.ok(api.uninstall('cooler').ok)
+  await insert('thermal_paste')
+  assert.equal(api.triggerPower().faultResolved, false)
+  await insert('cooler')
+  assert.ok(api.triggerPower().faultResolved)
+  frame(6)
+  assert.equal(api.state.phase, 'running')
+})
+
+test('V4 vaka geçişi bekleyen işlemleri iptal eder, eski modların raf ve kablolarını korur', async () => {
+  const { api, frame } = lab(false)
+  energize(api)
+  api.connectAllPeripherals()
+  const explore = api.state
+  api.setMode('guided')
+  api.reset({ assembled: true })
+  api.connectPowerCable()
+  api.connectPeripheral('keyboard', 'usb_a_4')
+  api.uninstall('ram1')
+  const assembly = api.state
+  const pending = api.install('ram1')
+  api.startFaultScenario('thermal-overheat')
+  assert.equal((await pending).ok, false)
+  api.triggerPower()
+  assert.throws(() => api.startFaultScenario('unknown'), RangeError)
+  assert.equal(api.state.fault.scenarioId, 'thermal-overheat')
+  api.setMode('explore')
+  assert.equal(api.state.peripherals, explore.peripherals)
+  assert.ok(api.triggerPower().ok)
+  frame(6)
+  assert.equal(api.state.phase, 'running')
+  assert.ok(api.triggerPower().requiresConfirmation)
+  for (const mode of ['free', 'guided']) {
+    api.setMode(mode)
+    assert.equal(api.state.fault, undefined)
+    assert.deepEqual(api.state.installed, assembly.installed)
+    assert.equal(api.state.peripherals, assembly.peripherals)
+    assert.equal(api.isPowerCableConnected(), true)
+    assert.equal(api.isPsuSwitchOn(), false)
+    assert.equal(api.revealFaultHint(), null)
+    assert.deepEqual(api.getFaultPartActions('psu'), [])
+    assert.equal(api.performFaultAction('psu', 'switch-on').ok, false)
+    assert.ok(api.triggerPower().noPower)
+  }
 })

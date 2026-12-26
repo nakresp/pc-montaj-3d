@@ -82,11 +82,13 @@ function cmosBattery(board) {
     new THREE.Vector2(8.3, 3.15), new THREE.Vector2(0, 3.15),
   ], 48)
   const steel = new THREE.MeshStandardMaterial({ color: 0xe5e9ed, metalness: 0.87, roughness: 0.25 })
-  mesh(holder, cell.rotateX(Math.PI / 2), steel, 0, 0, 1.5)
-  label(holder, 'CR2032', 3.8, 0, 0, 4.72, '#232c36')
-  label(holder, '3V', 3.2, 0, -4.6, 4.72, '#232c36')
-  box(holder, m.dark, 3.8, 0.7, 0.12, 0, 4.8, 4.7)
-  box(holder, m.dark, 0.7, 3.8, 0.12, 0, 4.8, 4.7)
+  // Pil çıkarıldığında yuva ve metal yay anakartta kalır.
+  const battery = mesh(holder, cell.rotateX(Math.PI / 2), steel, 0, 0, 1.5)
+  battery.name = 'cmos-cell'
+  label(battery, 'CR2032', 3.8, 0, 0, 3.22, '#232c36')
+  label(battery, '3V', 3.2, 0, -4.6, 3.22, '#232c36')
+  box(battery, m.dark, 3.8, 0.7, 0.12, 0, 4.8, 3.2)
+  box(battery, m.dark, 0.7, 3.8, 0.12, 0, 4.8, 3.2)
 }
 
 function biosChip(board) {

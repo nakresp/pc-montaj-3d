@@ -57,6 +57,7 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
   const plug = pc.getObjectByName('ac_power_cable')
   const rocker = pc.getObjectByName('psu-rocker')
   const marker = pc.getObjectByName('psu-switch-marker')
+  const battery = pc.getObjectByName('cmos-cell')
   let rocking
 
   function syncSupply(state, instant = false) {
@@ -152,9 +153,16 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
     })
   }
 
+  function syncHardware({ installed, fault }) {
+    battery.visible = fault?.cmosBatteryInstalled ?? true
+    // HDD kızakta kalır, yalnızca iki kablo güzergâhı devreden çıkar.
+    syncCables(fault?.sataConnected === false ? installed.filter(id => id !== 'sata_hdd') : installed)
+    const loose = fault?.looseRam
+    if (loose) components[loose].position.z = mounts[loose][2] + 5
+  }
+
   function sync(state) {
     const { installed } = state
-    syncCables(installed)
     syncSupply(state, true)
     snap = null
     shading = null
@@ -168,6 +176,7 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
       if (screws.has(id)) screws.get(id).visible = part.visible
       part.position.fromArray(mounts[id] ?? [0, 0, 0])
     }
+    syncHardware(state)
     for (const rotor of rotors) rotor.rotation.z = 0
   }
 
@@ -205,5 +214,5 @@ export function assemblyScene({ pc, components, syncCables }, reduced) {
     if (snap && !snap(delta)) snap = null
     return moving
   }
-  return { target, sync, syncSupply, insert, power, setPowerLevel, setCooler, update, get inserting() { return Boolean(snap) } }
+  return { target, sync, syncHardware, syncSupply, insert, power, setPowerLevel, setCooler, update, get inserting() { return Boolean(snap) } }
 }
